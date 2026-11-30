@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, MessageSquarePlus, Paperclip, Pencil, Undo2 } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Check, MessageSquarePlus, Paperclip, Pencil, RefreshCw, Undo2 } from 'lucide-react';
 import api, { errorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -205,18 +205,35 @@ export default function ApprovalReview() {
 function InnerApprovalReview() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const { user, isApprover } = useAuth();
   const [project, setProject] = useState(null);
   const [error, setError] = useState('');
   const [comments, setComments] = useState('');
   const [busy, setBusy] = useState('');
+  const [reloading, setReloading] = useState(false);
 
   const load = useCallback(() => {
     setError('');
-    api.get(`/api/projects/${id}`).then(r => setProject(r.data)).catch(err => setError(errorMessage(err)));
+    return api.get(`/api/projects/${id}`).then(r => setProject(r.data)).catch(err => setError(errorMessage(err)));
   }, [id]);
   useEffect(() => { load(); }, [load]);
+
+  // Someone is writing in this proposal while the approver reads it, so the copy on screen goes
+  // stale without anything on screen saying so. This pulls the answers and notes again without
+  // a browser reload, which would lose the scroll position in a long proposal.
+  const refresh = async () => {
+    setReloading(true);
+    try { await load(); } finally { setReloading(false); }
+  };
+
+  // Back goes where they came from -- the approvals list, the dashboard, a link in an email --
+  // and falls back to the approvals list when this page was opened cold, with nothing behind it.
+  const goBack = () => {
+    if (location.key && location.key !== 'default') navigate(-1);
+    else navigate('/app/approvals');
+  };
 
   const addNote = async (questionId, body, quote) => {
     try {
@@ -250,7 +267,14 @@ function InnerApprovalReview() {
     } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
   };
 
-  if (error) return <ErrorBlock message={error} retry={load} />;
+  // Even a failure needs a way out: without this a bad id or a dropped connection left the
+  // approver on a dead page with nothing but the browser's own back button.
+  if (error) return (
+    <div>
+      <div className="row mb-2"><button type="button" className="link-button small" onClick={goBack}><ArrowLeft size={14} /> Back</button></div>
+      <ErrorBlock message={error} retry={load} />
+    </div>
+  );
   if (!project) return <Loading />;
 
   const pending = (project.approvalRequests || []).find(a => a.status === 'pending');
@@ -261,7 +285,12 @@ function InnerApprovalReview() {
   return (
     <div className="approval-review">
       <div className="row-between mb-2">
-        <Link to="/app/approvals" className="link-button small"><ArrowLeft size={14} /> Back to approvals</Link>
+        <div className="row">
+          <button type="button" className="link-button small" onClick={goBack}><ArrowLeft size={14} /> Back</button>
+          <button type="button" className="link-button small" onClick={refresh} disabled={reloading}>
+            <RefreshCw size={14} className={reloading ? 'spinning' : undefined} /> {reloading ? 'Refreshing' : 'Refresh'}
+          </button>
+        </div>
         <Link to={`/app/projects/${project.id}`} className="link-button small">Open the full project workspace</Link>
       </div>
 
