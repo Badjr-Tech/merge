@@ -11,7 +11,7 @@ router.get('/mine', auth, async (req, res) => {
     const company = await prisma.company.findUnique({
       where: { id: req.user.companyId },
       select: {
-        id: true, name: true, createdAt: true, profile: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, compNote: true, logoKey: true, brand: true,
+        id: true, name: true, createdAt: true, profile: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, compNote: true, logoKey: true, brand: true,
         _count: { select: { users: true, projects: true, files: true } },
       },
     });

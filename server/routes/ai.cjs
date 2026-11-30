@@ -546,7 +546,7 @@ async function allowOnCredit(companyId, feature, body) {
 async function checkAi(req, feature, opts = {}) {
   const companyId = req.user.companyId;
   if (!companyId) return { ok: false, status: 400, body: { msg: 'You are not attached to a workspace.' } };
-  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true } });
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true } });
   const plan = planFor(company);
   if (plan.comped || plan.staff) return { ok: true, plan, unmetered: true };
 
@@ -626,7 +626,7 @@ async function recordAi(companyId, userId, feature, projectId, spendCredit) {
 // warned on: they are small and reset within hours.
 const WARN_AT = 0.9;
 async function warnIfNearLimit(companyId, feature) {
-  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { id: true, name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true } });
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { id: true, name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true } });
   const plan = planFor(company);
   if (plan.staff || plan.comped) return;
   const seats = await prisma.user.count({ where: { companyId, isApproved: true } });
@@ -673,7 +673,7 @@ async function warnIfNearLimit(companyId, feature) {
 router.get('/usage', auth, async (req, res) => {
   try {
     const companyId = req.user.companyId;
-    const company = await prisma.company.findUnique({ where: { id: companyId }, select: { plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true } });
+    const company = await prisma.company.findUnique({ where: { id: companyId }, select: { plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true } });
     const plan = planFor(company);
     const seats = await prisma.user.count({ where: { companyId, isApproved: true } });
     const out = {};

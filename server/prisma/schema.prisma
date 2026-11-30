@@ -101,7 +101,11 @@ model Company {
   partners     Partner[]
   memberships  Membership[]
   logoKey      String?           // Vercel Blob pathname for the workspace logo, used on exports
-  brand        Json?             // { primary, accent }: hex colours for exported documents
+  brand        Json?             // { primary, accent }: hex colors for exported documents
+  // Add-ons bought on top of the plan, e.g. ["rfp"]. A list rather than a column each, so
+  // selling another one is a line in ADDONS and no migration. The webhook syncs it from the
+  // subscription's line items, so Stripe stays the record of what is actually paid for.
+  addons       String[]          @default([])
 }
 
 model Project {

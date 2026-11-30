@@ -22,7 +22,7 @@ router.get('/workspaces', auth, async (req, res) => {
     const rows = await prisma.company.findMany({
       where: q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { users: { some: { email: { contains: q, mode: 'insensitive' } } } }] } : {},
       orderBy: { createdAt: 'desc' }, take: 30,
-      select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, compNote: true, createdAt: true, stripeSubscriptionId: true, users: { where: { role: 'admin' }, select: { email: true, name: true }, take: 3 }, _count: { select: { users: true, projects: true } } },
+      select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, compNote: true, createdAt: true, stripeSubscriptionId: true, users: { where: { role: 'admin' }, select: { email: true, name: true }, take: 3 }, _count: { select: { users: true, projects: true } } },
     });
     res.json(rows.map(r => ({ ...r, planInfo: publicPlan(r) })));
   } catch (err) { res.status(500).json({ msg: 'Server error' }); }
@@ -40,7 +40,7 @@ router.post('/workspaces/:id/pilot', auth, async (req, res) => {
     if (!c) return res.status(404).json({ msg: 'Workspace not found.' });
 
     if (!months) {
-      const u = await prisma.company.update({ where: { id: c.id }, data: { pilotEndsAt: null, pilotPlan: null, pilotRevertsTo: null, pilotWarnedAt: null, compedUntil: null, compNote: null }, select: { id: true, name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true } });
+      const u = await prisma.company.update({ where: { id: c.id }, data: { pilotEndsAt: null, pilotPlan: null, pilotRevertsTo: null, pilotWarnedAt: null, compedUntil: null, compNote: null }, select: { id: true, name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true } });
       return res.json({ msg: 'Pilot ended.', planInfo: publicPlan(u) });
     }
     if (!PLANS[plan] || plan === 'free') return res.status(400).json({ msg: 'Pick a paid plan for the pilot.' });
@@ -49,7 +49,7 @@ router.post('/workspaces/:id/pilot', auth, async (req, res) => {
     const u = await prisma.company.update({
       where: { id: c.id },
       data: { pilotPlan: plan, pilotEndsAt: until, pilotRevertsTo: revertsTo, pilotWarnedAt: null, pilotEndedAt: null, compNote: note || null, trialEndsAt: null },
-      select: { id: true, name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, compNote: true },
+      select: { id: true, name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, compNote: true },
     });
     res.json({ msg: `${u.name} is on a free ${PLANS[plan].name} pilot until ${until.toDateString()}, then ${PLANS[revertsTo].name}.`, planInfo: publicPlan(u) });
   } catch (err) { console.error(err); res.status(500).json({ msg: 'Server error' }); }
@@ -60,7 +60,7 @@ router.get('/overview', auth, async (req, res) => {
   try {
     const now = new Date();
     const d7 = new Date(now - 7 * 864e5); const d30 = new Date(now - 30 * 864e5);
-    const companies = await prisma.company.findMany({ select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, stripeSubscriptionId: true, subscriptionStatus: true, cancelAtPeriodEnd: true, currentPeriodEnd: true, createdAt: true, referredByCode: true, _count: { select: { users: true, projects: true } } } });
+    const companies = await prisma.company.findMany({ select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, stripeSubscriptionId: true, subscriptionStatus: true, cancelAtPeriodEnd: true, currentPeriodEnd: true, createdAt: true, referredByCode: true, _count: { select: { users: true, projects: true } } } });
     const seatsByCompany = Object.fromEntries((await prisma.user.groupBy({ by: ['companyId'], where: { isApproved: true, companyId: { not: null } }, _count: { _all: true } })).map(g => [g.companyId, g._count._all]));
 
     let mrr = 0; const byPlan = {}; let paying = 0, trialing = 0, comped = 0, free = 0, cancelling = 0, pastDue = 0;
@@ -188,7 +188,7 @@ router.get('/workspaces/:id', auth, async (req, res) => {
   try {
     const c = await prisma.company.findUnique({
       where: { id: req.params.id },
-      select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, compNote: true, createdAt: true, stripeCustomerId: true, stripeSubscriptionId: true, subscriptionStatus: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, referralCode: true, referredByCode: true, profile: true,
+      select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, compNote: true, createdAt: true, stripeCustomerId: true, stripeSubscriptionId: true, subscriptionStatus: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, referralCode: true, referredByCode: true, profile: true,
         users: { select: { id: true, email: true, name: true, username: true, role: true, isApproved: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
         projects: { select: { id: true, name: true, status: true, isCompleted: true, isArchived: true, deadlineDate: true, createdAt: true, _count: { select: { questions: true } } }, orderBy: { createdAt: 'desc' }, take: 50 },
         _count: { select: { files: true, partners: true, assistantMessages: true } } },

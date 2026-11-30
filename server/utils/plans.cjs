@@ -15,6 +15,33 @@ const ORG_TEAM = [...W_PREMIUM, 'team', 'approvals', 'deadline_digest'];
 // Launching one is moving its key out of here and into the plans it belongs to.
 const UNRELEASED = ['rfp'];
 
+// Add-ons: bought per workspace on top of a plan, billed as a second line on the same
+// subscription. They are in no plan's feature list on purpose -- that is what makes them an
+// add-on rather than a plan perk -- and they only grant anything while the workspace is paying
+// for a plan, which is what "any paid plan" means: an add-on cannot carry a Free workspace.
+// `released: false` keeps one built but unsellable; releasing it is changing that flag and
+// taking its key out of UNRELEASED.
+const ADDONS = {
+  rfp: {
+    key: 'rfp',
+    name: 'RFP responses',
+    blurb: 'Respond to solicitations as well as grants. RFPs keep their own list, and download as a presentable proposal with a cover page, a contents page and numbered sections.',
+    price: 9.99,
+    per: 'workspace',
+    interval: 'month',
+    features: ['rfp'],
+    released: false,
+  },
+};
+
+// What a workspace's add-ons actually grant. Nothing on Free, and nothing for an add-on that is
+// no longer sold, so removing one from ADDONS withdraws it cleanly.
+function addonFeatures(company, plan) {
+  if (!company || !Array.isArray(company.addons) || !company.addons.length) return [];
+  if (!plan || plan.key === 'free') return [];
+  return company.addons.flatMap(a => (ADDONS[a] ? ADDONS[a].features : []));
+}
+
 const PLANS = {
   // Free = the Solo Writer feature set minus AI, capped at one grant. Both tracks land here after a trial.
   free:         { track: 'both',   name: 'Free',         price: 0,     per: 'workspace', features: ORG_SOLO.filter(f => !['assistant', 'ai_reviewer'].includes(f)), limits: { seats: 1, totalProjects: 1, questionsPerProject: null, aiMonthly: 0 } },
@@ -101,10 +128,16 @@ function minPlanFor(feature, kind) {
 const COMPANY_PLAN_SELECT = {
   plan: true, kind: true, trialEndsAt: true, compedUntil: true,
   pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true,
+  // Without this an add-on grants nothing: planFor reads it, and a company loaded without it
+  // looks like a workspace that has bought none.
+  addons: true,
 };
 
 // A company on a trial is treated as its trial plan until trialEndsAt, then as Free.
-function planFor(company) {
+// planFor() wraps this to fold in whatever the workspace has bought as an add-on; everything
+// that asks what a workspace can do goes through planFor, so an add-on reaches every check --
+// requireFeature, the client's feature list, the gates on the pages -- without its own plumbing.
+function basePlanFor(company) {
   const now = new Date();
   const kind = company && company.kind === 'writer' ? 'writer' : 'team';
   let key = company && PLANS[normalizeKey(company.plan)] ? normalizeKey(company.plan) : 'free';
@@ -140,6 +173,14 @@ function planFor(company) {
   return { key, kind, ...PLANS[key], trialing, trialEndsAt: company ? company.trialEndsAt : null, trialDaysLeft: daysLeft, trialExpired };
 }
 
+function planFor(company) {
+  const plan = basePlanFor(company);
+  const extra = addonFeatures(company, plan);
+  const addons = company && Array.isArray(company.addons) ? company.addons.filter(a => ADDONS[a]) : [];
+  if (!extra.length) return { ...plan, addons };
+  return { ...plan, addons, features: [...new Set([...plan.features, ...extra])] };
+}
+
 function hasFeature(company, feature) { return planFor(company).features.includes(feature); }
 
 function upgradeMessage(feature, company) {
@@ -160,7 +201,7 @@ function requireFeature(prisma, feature) {
 
 function publicPlan(company) {
   const p = planFor(company);
-  return { key: p.key, kind: p.kind, track: p.track, name: p.name, price: p.price, per: p.per, features: p.features, limits: p.limits, trialing: p.trialing, trialEndsAt: p.trialEndsAt, trialDaysLeft: p.trialDaysLeft, trialExpired: p.trialExpired, comped: Boolean(p.comped), staff: Boolean(p.staff), compedUntil: p.compedUntil || null, pilot: Boolean(p.pilot), pilotEndsAt: p.pilotEndsAt || null, pilotDaysLeft: p.pilotDaysLeft ?? null, pilotRevertsToName: p.pilotRevertsToName || null };
+  return { key: p.key, kind: p.kind, track: p.track, name: p.name, price: p.price, per: p.per, features: p.features, addons: p.addons || [], limits: p.limits, trialing: p.trialing, trialEndsAt: p.trialEndsAt, trialDaysLeft: p.trialDaysLeft, trialExpired: p.trialExpired, comped: Boolean(p.comped), staff: Boolean(p.staff), compedUntil: p.compedUntil || null, pilot: Boolean(p.pilot), pilotEndsAt: p.pilotEndsAt || null, pilotDaysLeft: p.pilotDaysLeft ?? null, pilotRevertsToName: p.pilotRevertsToName || null };
 }
 
 function catalogue() {
@@ -168,4 +209,4 @@ function catalogue() {
 }
 
 module.exports = {
-  COMPANY_PLAN_SELECT, UNRELEASED, aiAllowance, AI_LIMITS, AI_FEATURE_LABELS, aiLimit, PLANS, ALIASES, TRIAL_DAYS, TRIAL_PLAN_BY_KIND, FEATURE_LABELS, planFor, hasFeature, requireFeature, publicPlan, upgradeMessage, catalogue, normalizeKey };
+  COMPANY_PLAN_SELECT, UNRELEASED, ADDONS, addonFeatures, aiAllowance, AI_LIMITS, AI_FEATURE_LABELS, aiLimit, PLANS, ALIASES, TRIAL_DAYS, TRIAL_PLAN_BY_KIND, FEATURE_LABELS, planFor, hasFeature, requireFeature, publicPlan, upgradeMessage, catalogue, normalizeKey };

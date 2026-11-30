@@ -16,7 +16,29 @@ const PRICE_BY_PLAN = {
 // at checkout time.
 const PRICE_EXTRA_REVIEW = process.env.STRIPE_PRICE_EXTRA_REVIEW || null;
 
+// Add-ons ride on the same subscription as a second line. Create the product and a flat monthly
+// price in Stripe and put the id in the env var; null means the add-on cannot be bought, which
+// is also how one stays unsellable while it is still being built.
+const PRICE_BY_ADDON = {
+  rfp: process.env.STRIPE_PRICE_RFP || null,
+};
+
 const PLAN_BY_PRICE = Object.fromEntries(Object.entries(PRICE_BY_PLAN).map(([k, v]) => [v, k]));
+const ADDON_BY_PRICE = Object.fromEntries(Object.entries(PRICE_BY_ADDON).filter(([, v]) => v).map(([k, v]) => [v, k]));
+
+// A subscription now carries a plan line and possibly add-on lines, and Stripe promises nothing
+// about their order. Every read of items.data[0] was safe only while there was exactly one line;
+// the plan is found by its price instead. The fallbacks matter for a subscription on a price
+// that is no longer in the table, such as one bought before a price was rotated.
+function planItem(sub) {
+  const items = (sub && sub.items && sub.items.data) || [];
+  return items.find(i => PLAN_BY_PRICE[i.price.id]) || items.find(i => !ADDON_BY_PRICE[i.price.id]) || items[0] || null;
+}
+
+function addonItemsOf(sub) {
+  const items = (sub && sub.items && sub.items.data) || [];
+  return items.filter(i => ADDON_BY_PRICE[i.price.id]);
+}
 const PORTAL_CONFIG = process.env.STRIPE_PORTAL_CONFIG || 'bpc_1UGom8JQCQqMQG9fwkJXfcwP';
 
 let client = null;
@@ -28,4 +50,4 @@ function stripe() {
 function configured() { return Boolean(process.env.STRIPE_SECRET_KEY); }
 function perSeat(planKey) { return PLANS[planKey] && PLANS[planKey].per === 'person'; }
 
-module.exports = { stripe, configured, PRICE_BY_PLAN, PRICE_EXTRA_REVIEW, PLAN_BY_PRICE, PORTAL_CONFIG, perSeat, normalizeKey };
+module.exports = { stripe, configured, PRICE_BY_PLAN, PRICE_EXTRA_REVIEW, PRICE_BY_ADDON, PLAN_BY_PRICE, ADDON_BY_PRICE, planItem, addonItemsOf, PORTAL_CONFIG, perSeat, normalizeKey };

@@ -2,8 +2,8 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const prisma = require('../utils/prisma.cjs');
-const { stripe, configured, PRICE_BY_PLAN, PLAN_BY_PRICE, PORTAL_CONFIG, perSeat } = require('../utils/stripe.cjs');
-const { PLANS, publicPlan } = require('../utils/plans.cjs');
+const { stripe, configured, PRICE_BY_PLAN, PRICE_BY_ADDON, PLAN_BY_PRICE, ADDON_BY_PRICE, planItem, addonItemsOf, PORTAL_CONFIG, perSeat } = require('../utils/stripe.cjs');
+const { PLANS, ADDONS, publicPlan, planFor } = require('../utils/plans.cjs');
 const { appUrl, sendEmail, layout, button } = require('../utils/email.cjs');
 const referrals = require('./referrals.cjs');
 
@@ -14,13 +14,13 @@ async function seatCount(companyId) {
 // GET /api/billing/status
 router.get('/status', auth, async (req, res) => {
   try {
-    const c = await prisma.company.findUnique({ where: { id: req.user.companyId }, select: { plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, stripeCustomerId: true, stripeSubscriptionId: true, subscriptionStatus: true, currentPeriodEnd: true, cancelAtPeriodEnd: true } });
+    const c = await prisma.company.findUnique({ where: { id: req.user.companyId }, select: { plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, stripeCustomerId: true, stripeSubscriptionId: true, subscriptionStatus: true, currentPeriodEnd: true, cancelAtPeriodEnd: true } });
     const seats = await seatCount(req.user.companyId);
     let billedSeats = null;
     if (c.stripeSubscriptionId && perSeat(c.plan) && configured()) {
       try {
         const sub = await stripe().subscriptions.retrieve(c.stripeSubscriptionId);
-        billedSeats = sub.items.data[0].quantity;
+        billedSeats = planItem(sub).quantity;
       } catch (err) { /* status should still render without Stripe */ }
     }
     res.json({ configured: configured(), hasSubscription: Boolean(c.stripeSubscriptionId), subscriptionStatus: c.subscriptionStatus, currentPeriodEnd: c.currentPeriodEnd, cancelAtPeriodEnd: c.cancelAtPeriodEnd, seats, billedSeats, plan: publicPlan(c) });
@@ -45,7 +45,9 @@ router.post('/checkout', auth, async (req, res) => {
     if (company.stripeSubscriptionId) {
       const sub = await stripe().subscriptions.retrieve(company.stripeSubscriptionId);
       if (['active', 'trialing', 'past_due'].includes(sub.status)) {
-        await stripe().subscriptions.update(sub.id, { items: [{ id: sub.items.data[0].id, price, quantity: seats }], proration_behavior: 'create_prorations', cancel_at_period_end: false, metadata: { companyId: company.id, plan } });
+        // Only the plan line is replaced. Passing the whole items array would drop any add-on
+        // the workspace pays for, so a plan change would silently cancel it.
+        await stripe().subscriptions.update(sub.id, { items: [{ id: planItem(sub).id, price, quantity: seats }], proration_behavior: 'create_prorations', cancel_at_period_end: false, metadata: { companyId: company.id, plan } });
         await prisma.company.update({ where: { id: company.id }, data: { plan, trialEndsAt: null, cancelAtPeriodEnd: false } });
         return res.json({ updated: true, plan });
       }
@@ -72,6 +74,98 @@ router.post('/checkout', auth, async (req, res) => {
   } catch (err) {
     console.error('Checkout error:', err.message);
     res.status(500).json({ msg: 'Could not start checkout. Try again.' });
+  }
+});
+
+// Add-ons. Bought per workspace on top of a plan and billed as a second line on the same
+// subscription, so they renew and lapse with it and there is one invoice, not two.
+//
+// Buying one needs a live subscription to attach to, which is also how "any paid plan" is
+// enforced: a Free workspace has nothing to attach a line to and is told to start a plan first.
+
+// What this workspace can see and buy. A staff workspace sees an unreleased add-on; nobody else
+// does, so one can sit here finished and unsellable until it is ready.
+function visibleAddons(company) {
+  const plan = planFor(company);
+  return Object.values(ADDONS)
+    .filter(a => a.released || plan.staff)
+    .map(a => ({
+      key: a.key, name: a.name, blurb: a.blurb, price: a.price, per: a.per, interval: a.interval,
+      owned: Array.isArray(company.addons) && company.addons.includes(a.key),
+      // Nothing to buy with: say so rather than opening a checkout that cannot work.
+      available: Boolean(PRICE_BY_ADDON[a.key]),
+      released: Boolean(a.released),
+    }));
+}
+
+// GET /api/billing/addons
+router.get('/addons', auth, async (req, res) => {
+  try {
+    const company = await prisma.company.findUnique({ where: { id: req.user.companyId } });
+    res.json({ addons: visibleAddons(company) });
+  } catch (err) { res.status(500).json({ msg: 'Server error' }); }
+});
+
+// POST /api/billing/addons  { addon } -> { added: true }
+router.post('/addons', auth, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ msg: 'Only admins can change billing.' });
+  if (!configured()) return res.status(503).json({ msg: 'Billing is not set up yet.' });
+  const key = String(req.body.addon || '');
+  const addon = ADDONS[key];
+  try {
+    const company = await prisma.company.findUnique({ where: { id: req.user.companyId } });
+    const plan = planFor(company);
+    if (!addon || (!addon.released && !plan.staff)) return res.status(404).json({ msg: 'Unknown add-on.' });
+    const price = PRICE_BY_ADDON[key];
+    if (!price) return res.status(503).json({ msg: `${addon.name} is not on sale yet.` });
+    if (Array.isArray(company.addons) && company.addons.includes(key)) return res.json({ added: true, already: true });
+    if (!company.stripeSubscriptionId) return res.status(400).json({ msg: `${addon.name} is added to a paid plan. Start a plan first, then add it.`, upgrade: true });
+
+    const sub = await stripe().subscriptions.retrieve(company.stripeSubscriptionId);
+    if (!['active', 'trialing', 'past_due'].includes(sub.status)) {
+      return res.status(400).json({ msg: 'Your subscription is not active, so nothing can be added to it yet.' });
+    }
+    // Already on the subscription but missing from our copy: record it rather than billing twice.
+    const existing = addonItemsOf(sub).find(i => ADDON_BY_PRICE[i.price.id] === key);
+    if (!existing) {
+      await stripe().subscriptionItems.create({ subscription: sub.id, price, quantity: 1, proration_behavior: 'create_prorations' });
+    }
+    // Written now as well as by the webhook: the person is waiting on this page, and the webhook
+    // rewrites it from the subscription's own lines a moment later either way.
+    await prisma.company.update({
+      where: { id: company.id },
+      data: { addons: { set: [...new Set([...(company.addons || []), key])] } },
+    });
+    res.json({ added: true });
+  } catch (err) {
+    console.error('Add-on purchase error:', err.message);
+    res.status(500).json({ msg: 'Could not add that. Try again.' });
+  }
+});
+
+// DELETE /api/billing/addons/:addon
+router.delete('/addons/:addon', auth, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ msg: 'Only admins can change billing.' });
+  if (!configured()) return res.status(503).json({ msg: 'Billing is not set up yet.' });
+  const key = String(req.params.addon || '');
+  try {
+    const company = await prisma.company.findUnique({ where: { id: req.user.companyId } });
+    if (!ADDONS[key]) return res.status(404).json({ msg: 'Unknown add-on.' });
+    if (company.stripeSubscriptionId) {
+      const sub = await stripe().subscriptions.retrieve(company.stripeSubscriptionId);
+      const item = addonItemsOf(sub).find(i => ADDON_BY_PRICE[i.price.id] === key);
+      // Removed at once with a credit for the unused part, rather than left running to the end
+      // of the period: they asked for it to stop.
+      if (item) await stripe().subscriptionItems.del(item.id, { proration_behavior: 'create_prorations' });
+    }
+    await prisma.company.update({
+      where: { id: company.id },
+      data: { addons: { set: (company.addons || []).filter(a => a !== key) } },
+    });
+    res.json({ removed: true });
+  } catch (err) {
+    console.error('Add-on removal error:', err.message);
+    res.status(500).json({ msg: 'Could not remove that. Try again.' });
   }
 });
 
@@ -250,9 +344,9 @@ async function syncSeats(companyId) {
     const sub = await stripe().subscriptions.retrieve(c.stripeSubscriptionId);
     if (!['active', 'trialing', 'past_due'].includes(sub.status)) return;
     const seats = await seatCount(companyId);
-    const billed = sub.items.data[0].quantity;
+    const billed = planItem(sub).quantity;
     if (seats <= billed) return; // removals wait for the renewal
-    await stripe().subscriptions.update(sub.id, { items: [{ id: sub.items.data[0].id, quantity: seats }], proration_behavior: 'create_prorations' });
+    await stripe().subscriptions.update(sub.id, { items: [{ id: planItem(sub).id, quantity: seats }], proration_behavior: 'create_prorations' });
   } catch (err) { console.error('Seat sync error:', err.message); }
 }
 
@@ -266,16 +360,17 @@ async function applySeatsAtRenewal(subscriptionId) {
     const company = await prisma.company.findFirst({ where: { stripeSubscriptionId: sub.id }, select: { id: true, plan: true } });
     if (!company || !perSeat(company.plan)) return;
     const seats = await seatCount(company.id);
-    const billed = sub.items.data[0].quantity;
+    const billed = planItem(sub).quantity;
     if (seats >= billed) return;
-    await stripe().subscriptions.update(sub.id, { items: [{ id: sub.items.data[0].id, quantity: seats }], proration_behavior: 'none' });
+    await stripe().subscriptions.update(sub.id, { items: [{ id: planItem(sub).id, quantity: seats }], proration_behavior: 'none' });
   } catch (err) { console.error('Seat renewal error:', err.message); }
 }
 
 // Webhook (raw body required; mounted before express.json in server.cjs)
 async function applySubscription(sub) {
   const companyId = sub.metadata && sub.metadata.companyId;
-  const priceId = sub.items && sub.items.data[0] && sub.items.data[0].price.id;
+  const item = planItem(sub);
+  const priceId = item && item.price.id;
   const plan = (sub.metadata && sub.metadata.plan) || PLAN_BY_PRICE[priceId];
   let company = companyId ? await prisma.company.findUnique({ where: { id: companyId } }) : null;
   if (!company) company = await prisma.company.findUnique({ where: { stripeCustomerId: sub.customer } });
@@ -292,6 +387,10 @@ async function applySubscription(sub) {
       cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
       plan: active && plan && PLANS[plan] ? plan : 'free',
       trialEndsAt: active ? null : company.trialEndsAt,
+      // Stripe is the record of what is paid for, so the add-ons are read back off the
+      // subscription's own lines rather than trusted from whatever we wrote at checkout. A
+      // subscription that lapses takes its add-ons with it.
+      addons: active ? [...new Set(addonItemsOf(sub).map(i => ADDON_BY_PRICE[i.price.id]))] : [],
     },
   });
   if (active && wasUnpaid && company.referredByCode) referrals.onReferredPaid(company.id, stripe()).catch(() => {});
