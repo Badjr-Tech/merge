@@ -260,6 +260,9 @@ export default function ProjectDetail() {
   const { user, isAdmin } = useAuth();
   const toast = useToast();
   const { plan, has } = usePlan();
+  // Built but not launched: see the note in NewProject. A project can only be an RFP in a
+  // workspace the server would accept one from, so nobody else is offered the switch.
+  const canRfp = Boolean(plan && plan.features && plan.features.includes('rfp'));
   const writerMode = plan?.kind === 'writer';
   const [project, setProject] = useState(null);
   const [notesOpen, setNotesOpen] = useState(() => new URLSearchParams(window.location.search).get('notes') === '1');
@@ -587,12 +590,12 @@ export default function ProjectDetail() {
       )}
 
       <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit project details" footer={<><Button variant="secondary" onClick={() => setEditOpen(false)}>Cancel</Button><Button onClick={saveEdit} loading={busy}>Save changes</Button></>}>
-        <Field label="What are you responding to?" hint={edit.kind === 'rfp' ? 'Downloads as a presentable document: cover page, contents page, numbered sections.' : 'Downloads as the plain document a program officer expects.'}>
+        {canRfp && <Field label="What are you responding to?" hint={edit.kind === 'rfp' ? 'Downloads as a presentable document: cover page, contents page, numbered sections.' : 'Downloads as the plain document a program officer expects.'}>
           <Select value={edit.kind || 'grant'} onChange={e => setEdit({ ...edit, kind: e.target.value })}>
             <option value="grant">A grant application</option>
             <option value="rfp">An RFP or solicitation</option>
           </Select>
-        </Field>
+        </Field>}
         <Field label="Project name"><Input value={edit.name || ''} onChange={e => setEdit({ ...edit, name: e.target.value })} /></Field>
         <Field label="Description"><Textarea rows={3} value={edit.description || ''} onChange={e => setEdit({ ...edit, description: e.target.value })} /></Field>
         <div className="grid-2">

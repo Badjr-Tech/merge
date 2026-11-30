@@ -7,7 +7,7 @@ import { Button, Field, Input } from './ui';
 
 const DEFAULTS = { primary: '#0b2d65', accent: '#7fab61' };
 
-// A logo and two colours, applied to the documents a funder sees rather than to the app. The
+// A logo and two colors, applied to the documents a funder sees rather than to the app. The
 // logo lives in private storage, so it is fetched as bytes and shown from an object URL.
 export default function BrandSettings() {
   const { isAdmin } = useAuth();
@@ -54,29 +54,29 @@ export default function BrandSettings() {
     catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
   };
 
-  const saveColours = async () => {
-    setBusy('colours');
-    try { await api.put('/api/companies/mine/brand', brand); toast.success('Colours saved. New exports will use them.'); }
+  const saveColors = async () => {
+    setBusy('colors');
+    try { await api.put('/api/companies/mine/brand', brand); toast.success('Colors saved. New exports will use them.'); }
     catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
   };
 
   if (!entitled) {
     return (
       <p className="small muted" style={{ marginTop: -4 }}>
-        Your logo and colours on exported proposals are part of the Companies plan. Exports use Merge's own
-        colours until then.
+        Your logo and colors on exported proposals are part of the Companies plan. Exports use Merge's own
+        colors until then.
       </p>
     );
   }
   if (!isAdmin) {
-    return <p className="small muted" style={{ marginTop: -4 }}>An admin can set the logo and colours that appear on exported proposals.</p>;
+    return <p className="small muted" style={{ marginTop: -4 }}>An admin can set the logo and colors that appear on exported proposals.</p>;
   }
 
   return (
     <>
       <p className="small muted" style={{ marginTop: -4 }}>
         Used on the proposals you export, not in Merge itself: the logo sits at the top of an exported PDF, and
-        these two colours replace Merge's on the title, the section headings and the rule under the heading.
+        these two colors replace Merge's on the title, the section headings and the rule under the heading.
       </p>
 
       <Field label="Logo" hint="PNG, JPEG or WebP, up to 2 MB. An SVG is kept but cannot be placed on a PDF, so use a PNG if you export to PDF.">
@@ -90,20 +90,20 @@ export default function BrandSettings() {
       </Field>
 
       <div className="grid-2">
-        <Field label="Main colour" hint="Title and question headings.">
+        <Field label="Main color" hint="Title and question headings.">
           <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-            <input type="color" value={brand.primary} onChange={e => setBrand(b => ({ ...b, primary: e.target.value }))} aria-label="Main colour" style={{ width: 44, height: 34, padding: 2 }} />
+            <input type="color" value={brand.primary} onChange={e => setBrand(b => ({ ...b, primary: e.target.value }))} aria-label="Main color" style={{ width: 44, height: 34, padding: 2 }} />
             <Input value={brand.primary} onChange={e => setBrand(b => ({ ...b, primary: e.target.value }))} placeholder="#0b2d65" />
           </div>
         </Field>
-        <Field label="Accent colour" hint="Section headings and the rule under the title.">
+        <Field label="Accent color" hint="Section headings and the rule under the title.">
           <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-            <input type="color" value={brand.accent} onChange={e => setBrand(b => ({ ...b, accent: e.target.value }))} aria-label="Accent colour" style={{ width: 44, height: 34, padding: 2 }} />
+            <input type="color" value={brand.accent} onChange={e => setBrand(b => ({ ...b, accent: e.target.value }))} aria-label="Accent color" style={{ width: 44, height: 34, padding: 2 }} />
             <Input value={brand.accent} onChange={e => setBrand(b => ({ ...b, accent: e.target.value }))} placeholder="#7fab61" />
           </div>
         </Field>
       </div>
-      <Button variant="secondary" onClick={saveColours} loading={busy === 'colours'}>Save colours</Button>
+      <Button variant="secondary" onClick={saveColors} loading={busy === 'colors'}>Save colors</Button>
     </>
   );
 }

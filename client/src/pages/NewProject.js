@@ -14,6 +14,11 @@ export default function NewProject() {
   const toast = useToast();
   const { plan } = usePlan();
   const writerMode = plan?.kind === 'writer';
+  // Built but not launched: the picker only exists for a workspace the server would accept an
+  // RFP from, which today means a staff workspace. Read straight off the feature list rather
+  // than through has(), which answers true until the plan has loaded -- fine for hiding an
+  // upgrade prompt for a second, wrong for a feature nobody is supposed to see yet.
+  const canRfp = Boolean(plan && plan.features && plan.features.includes('rfp'));
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState({ kind: 'grant', name: '', description: '', deadlineDate: '', themeAngle: '', possiblePartnership: '', kickoffAt: '', kickoffNote: '' });
   const [questions, setQuestions] = useState([blankQ()]);
@@ -27,7 +32,7 @@ export default function NewProject() {
   // An RFP goes to a selection committee rather than a program officer, which changes what the
   // finished document has to look like. Everything in between -- questions, assignment, limits,
   // approvals -- works the same either way, so this only moves labels and the export format.
-  const isRfp = form.kind === 'rfp';
+  const isRfp = canRfp && form.kind === 'rfp';
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
   const setQ = (i, k, v) => setQuestions(qs => qs.map((q, idx) => idx === i ? { ...q, [k]: v } : q));
 
@@ -54,7 +59,7 @@ export default function NewProject() {
     setSaving(true);
     try {
       const res = await api.post('/api/projects', {
-        kind: form.kind,
+        kind: canRfp ? form.kind : 'grant',
         name: form.name,
         description: form.description,
         deadlineDate: form.deadlineDate || null,
@@ -87,12 +92,12 @@ export default function NewProject() {
         {error && <div className="form-error">{error}</div>}
         <Card pad className="mb-3">
           <h3>{isRfp ? 'Proposal details' : 'Grant details'}</h3>
-          <Field label="What are you responding to?" htmlFor="kind" hint={isRfp ? 'An RFP response downloads as a presentable document: a cover page, a contents page, and numbered sections, which is what a selection committee expects.' : 'A grant downloads as the plain document a program officer expects. You can change this later.'}>
+          {canRfp && <Field label="What are you responding to?" htmlFor="kind" hint={isRfp ? 'An RFP response downloads as a presentable document: a cover page, a contents page, and numbered sections, which is what a selection committee expects.' : 'A grant downloads as the plain document a program officer expects. You can change this later.'}>
             <Select id="kind" value={form.kind} onChange={set('kind')}>
               <option value="grant">A grant application</option>
               <option value="rfp">An RFP or solicitation</option>
             </Select>
-          </Field>
+          </Field>}
           <Field label="Project name" htmlFor="name"><Input id="name" value={form.name} onChange={set('name')} placeholder={isRfp ? 'e.g. Citywide Lease-Up Marketing Services, RFP 2026-114' : 'e.g. Community Health Innovation Fund 2026'} required autoFocus /></Field>
           <Field label="Description" htmlFor="desc" hint={isRfp ? 'What the solicitation asks for. This prints under the title on the cover page.' : "What the grant funds and why you're applying."}><Textarea id="desc" value={form.description} onChange={set('description')} rows={3} /></Field>
           <div className="grid-2">

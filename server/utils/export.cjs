@@ -19,7 +19,42 @@ require('pdfkit/standard-fonts/TimesBoldItalic');
 require('pdfkit/standard-fonts/TimesItalic');
 require('pdfkit/standard-fonts/TimesRoman');
 require('pdfkit/standard-fonts/ZapfDingbats');
-const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Footer, Header, PageBreak, PageNumber } = require('docx');
+const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Footer, Header, ImageRun, PageBreak, PageNumber } = require('docx');
+
+// Word needs to be told how big a picture is, so the logo has to be measured before it can be
+// placed. Only the two formats both documents can actually carry: pdfkit cannot draw a WebP or
+// an SVG either, so an unmeasurable logo is left off rather than guessed at.
+function imageSize(buf) {
+  if (!buf || buf.length < 24) return null;
+  if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return { type: 'png', width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) { i += 1; continue; }
+      const marker = buf[i + 1];
+      // The frame headers carry the dimensions; everything else is skipped by its own length.
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+        return { type: 'jpg', height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+      }
+      i += 2 + buf.readUInt16BE(i + 2);
+    }
+  }
+  return null;
+}
+
+// The logo as Word wants it: capped at 170x54 points, the same box the PDF cover uses, scaled
+// to whichever side hits the cap first so it is never stretched.
+function logoRun(logo) {
+  const size = imageSize(logo);
+  if (!size || !size.width || !size.height) {
+    if (logo) console.error('Could not measure the workspace logo, so it was left off the Word export.');
+    return null;
+  }
+  const scale = Math.min(170 / size.width, 54 / size.height, 1);
+  return new ImageRun({ data: logo, type: size.type, transformation: { width: Math.round(size.width * scale), height: Math.round(size.height * scale) } });
+}
 
 function sections(project) {
   if (project.narrativeText) {
@@ -46,7 +81,7 @@ function sections(project) {
   return out;
 }
 
-// Merge's own colours, used until a workspace sets its own on the Organization page.
+// Merge's own colors, used until a workspace sets its own on the Organization page.
 const DEFAULT_PRIMARY = '#0b2d65';
 const DEFAULT_ACCENT = '#7fab61';
 const HEADING = '#476c2e';
@@ -114,9 +149,13 @@ function buildPdf(project, company, logo) {
   });
 }
 
-async function buildDocx(project, company) {
-  if (project.kind === 'rfp') return buildRfpDocx(project, company);
+async function buildDocx(project, company, logo) {
+  if (project.kind === 'rfp') return buildRfpDocx(project, company, logo);
+  // The Organization page promises the logo on exported proposals, and until now only the PDF
+  // kept that promise: Word quietly left it off.
+  const mark = logoRun(logo);
   const children = [
+    ...(mark ? [new Paragraph({ children: [mark], spacing: { after: 240 } })] : []),
     new Paragraph({ text: project.name, heading: HeadingLevel.TITLE }),
     new Paragraph({ children: [new TextRun({ text: meta(project, company), color: '6B6B6E', size: 20 })], spacing: { after: 200 } }),
   ];
@@ -298,14 +337,16 @@ function buildRfpPdf(project, company, logo) {
   });
 }
 
-async function buildRfpDocx(project, company) {
+async function buildRfpDocx(project, company, logo) {
   const brand = brandOf(company);
   const bare = (hex) => hex.replace('#', '').toUpperCase();
   const outline = rfpOutline(project);
   const hasHeadings = outline.some(s => s.heading);
+  const mark = logoRun(logo);
 
   const cover = [
-    new Paragraph({ children: [new TextRun({ text: 'RESPONSE TO REQUEST FOR PROPOSAL', bold: true, size: 20, color: bare(brand.accent) })], spacing: { before: 2600, after: 260 } }),
+    ...(mark ? [new Paragraph({ children: [mark] })] : []),
+    new Paragraph({ children: [new TextRun({ text: 'RESPONSE TO REQUEST FOR PROPOSAL', bold: true, size: 20, color: bare(brand.accent) })], spacing: { before: mark ? 2200 : 2600, after: 260 } }),
     new Paragraph({ children: [new TextRun({ text: project.name, bold: true, size: 56, color: bare(brand.primary) })], spacing: { after: 200 } }),
   ];
   if (project.description) cover.push(new Paragraph({ children: [new TextRun({ text: project.description, size: 24, color: '3B3B3D' })], spacing: { after: 400 } }));

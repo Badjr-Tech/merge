@@ -9,6 +9,12 @@ const TEAM = [...W_PREMIUM, 'team', 'approvals'];
 const ORG_SOLO = [...W_PREMIUM, 'external_review'];
 const ORG_TEAM = [...W_PREMIUM, 'team', 'approvals', 'deadline_digest'];
 
+// Built but not launched. These keys are in no plan's feature list, so hasFeature() is false for
+// every paying workspace and the feature may sit in main, and deploy, without reaching anyone.
+// A staff workspace gets them, which is how they are tested in production before release.
+// Launching one is moving its key out of here and into the plans it belongs to.
+const UNRELEASED = ['rfp'];
+
 const PLANS = {
   // Free = the Solo Writer feature set minus AI, capped at one grant. Both tracks land here after a trial.
   free:         { track: 'both',   name: 'Free',         price: 0,     per: 'workspace', features: ORG_SOLO.filter(f => !['assistant', 'ai_reviewer'].includes(f)), limits: { seats: 1, totalProjects: 1, questionsPerProject: null, aiMonthly: 0 } },
@@ -105,7 +111,7 @@ function planFor(company) {
   // Staff workspace: everything, forever, no billing
   if (company && company.isStaff) {
     const top = kind === 'writer' ? 'professional' : 'company';
-    return { key: top, kind, ...PLANS[top], features: [...new Set([...PLANS[top].features, 'team', 'approvals'])], limits: { seats: null, totalProjects: null, questionsPerProject: null, aiMonthly: null }, trialing: false, trialEndsAt: null, trialDaysLeft: null, trialExpired: false, comped: true, staff: true, compedUntil: null };
+    return { key: top, kind, ...PLANS[top], features: [...new Set([...PLANS[top].features, 'team', 'approvals', ...UNRELEASED])], limits: { seats: null, totalProjects: null, questionsPerProject: null, aiMonthly: null }, trialing: false, trialEndsAt: null, trialDaysLeft: null, trialExpired: false, comped: true, staff: true, compedUntil: null };
   }
   // Pilot: free, full access to the pilot plan until it ends, then the workspace lands on
   // pilotRevertsTo. Nothing is billed during a pilot.
@@ -162,4 +168,4 @@ function catalogue() {
 }
 
 module.exports = {
-  COMPANY_PLAN_SELECT, aiAllowance, AI_LIMITS, AI_FEATURE_LABELS, aiLimit, PLANS, ALIASES, TRIAL_DAYS, TRIAL_PLAN_BY_KIND, FEATURE_LABELS, planFor, hasFeature, requireFeature, publicPlan, upgradeMessage, catalogue, normalizeKey };
+  COMPANY_PLAN_SELECT, UNRELEASED, aiAllowance, AI_LIMITS, AI_FEATURE_LABELS, aiLimit, PLANS, ALIASES, TRIAL_DAYS, TRIAL_PLAN_BY_KIND, FEATURE_LABELS, planFor, hasFeature, requireFeature, publicPlan, upgradeMessage, catalogue, normalizeKey };

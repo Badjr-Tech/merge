@@ -78,7 +78,7 @@ function cleanProfile(input) {
 }
 
 // ---------- Branding ----------
-// A logo and two colours, applied to the documents a funder actually sees. Kept in their own
+// A logo and two colors, applied to the documents a funder actually sees. Kept in their own
 // columns rather than in `profile`, because the profile is replaced wholesale on every save
 // and a logo uploaded separately would be wiped by the next one.
 
@@ -151,7 +151,7 @@ router.delete('/mine/logo', auth, async (req, res) => {
   }
 });
 
-// PUT /api/companies/mine/brand — the two colours (admin, Companies plan)
+// PUT /api/companies/mine/brand — the two colors (admin, Companies plan)
 router.put('/mine/brand', auth, requireFeature(prisma, 'custom_branding'), async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ msg: 'Only admins can change branding.' });
   try {

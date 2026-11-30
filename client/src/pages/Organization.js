@@ -157,7 +157,7 @@ export default function Organization() {
       </Card>
 
       <Card pad className="mb-3">
-        <h3>Logo and colours</h3>
+        <h3>Logo and colors</h3>
         <BrandSettings />
       </Card>
 

@@ -282,8 +282,9 @@ router.post('/', auth, async (req, res) => {
       data: {
         name: name.trim(),
         description: description || null,
-        // Anything other than the two known kinds is a grant: the default is the safe one.
-        kind: kind === 'rfp' ? 'rfp' : 'grant',
+        // Anything other than the two known kinds is a grant, and so is an RFP asked for by a
+        // workspace that cannot have them yet: the default is the safe one either way.
+        kind: kind === 'rfp' && hasFeature(company, 'rfp') ? 'rfp' : 'grant',
         deadlineDate: deadlineDate ? new Date(deadlineDate) : null,
         details: details || undefined,
         ownerId: req.user.id,
@@ -969,22 +970,24 @@ router.get('/:id/export/:format', auth, async (req, res) => {
     // Premium workspaces can edit the merged document; exports then use that text instead of raw answers.
     if (project.narrative && hasFeature(project.company, 'narrative_editing')) project.narrativeText = project.narrative.content;
     const filename = `${safeName(project.name)}.${format}`;
-    // Branding is sold on the Companies plan, so the colours and logo only reach the document
+    // Branding is sold on the Companies plan, so the colors and logo only reach the document
     // for a workspace entitled to them. pdfkit cannot place an SVG, so one is left off.
     const branded = hasFeature(project.company, 'custom_branding');
     if (!branded) project.company.brand = null;
+    // Both documents carry the logo. Neither pdfkit nor Word can place an SVG, so one is left
+    // off rather than failing the export.
+    let logo = null;
+    if (branded && project.company.logoKey) {
+      const blob = require('../utils/blob.cjs');
+      const file = await blob.getBytes(project.company.logoKey);
+      if (file && file.contentType !== 'image/svg+xml') logo = file.buffer;
+    }
     if (format === 'pdf') {
-      let logo = null;
-      if (branded && project.company.logoKey) {
-        const blob = require('../utils/blob.cjs');
-        const file = await blob.getBytes(project.company.logoKey);
-        if (file && file.contentType !== 'image/svg+xml') logo = file.buffer;
-      }
       const buf = await buildPdf(project, project.company, logo);
       res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${filename}"` });
       return res.send(buf);
     }
-    const buf = await buildDocx(project, project.company);
+    const buf = await buildDocx(project, project.company, logo);
     res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': `attachment; filename="${filename}"` });
     return res.send(buf);
   } catch (err) {
@@ -1187,7 +1190,7 @@ router.put('/:id', auth, async (req, res) => {
         name: name || project.name,
         // Switchable after the fact: people find out a grant is really an RFP, and the kind
         // only decides labels and how the document is built, so changing it costs nothing.
-        kind: kind === 'rfp' || kind === 'grant' ? kind : project.kind,
+        kind: (kind === 'rfp' && hasFeature(project.company, 'rfp')) || kind === 'grant' ? kind : project.kind,
         details: details || project.details,
         description: description !== undefined ? description : project.description,
         deadlineDate: req.body.deadlineDate !== undefined ? (req.body.deadlineDate ? new Date(req.body.deadlineDate) : null) : project.deadlineDate,

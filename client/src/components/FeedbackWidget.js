@@ -5,7 +5,7 @@ import api, { errorMessage } from '../api';
 import { useToast } from '../context/ToastContext';
 import { Button, Field, Textarea } from './ui';
 
-// Monochrome glyphs, matching the sidebar set — they take the brand colour and sit with the type.
+// Monochrome glyphs, matching the sidebar set — they take the brand color and sit with the type.
 const TYPES = [
   { id: 'bug', label: 'Something broke', Icon: TriangleAlert },
   { id: 'idea', label: 'I have an idea', Icon: Lightbulb },

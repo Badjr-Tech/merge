@@ -76,7 +76,7 @@ function daysUntil(date, now) {
   return Math.round((a - b) / 86400000);
 }
 
-// The closer it gets the louder the email: colour, banner and subject line all shift.
+// The closer it gets the louder the email: color, banner and subject line all shift.
 function dueWording(days, when) {
   if (days === 0) return { subject: 'is due TODAY', heading: 'Due today', tone: 'urgent', banner: 'Due today', bannerSub: when };
   if (days === 1) return { subject: 'is due tomorrow', heading: 'Due tomorrow', tone: 'urgent', banner: 'Due tomorrow', bannerSub: when };
