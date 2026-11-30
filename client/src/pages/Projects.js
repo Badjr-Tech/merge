@@ -2,12 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
+import { usePlan } from '../context/PlanContext';
 import { Avatar, Badge, Button, Card, EmptyState, ErrorBlock, Input, Loading, PageHeader, Progress, Select, Tabs } from '../components/ui';
 import { displayName, dueLabel, projectStatus, projectProgress } from '../lib/format';
 
 export default function Projects() {
   const { canEdit } = useAuth();
+  const { plan } = usePlan();
   const navigate = useNavigate();
+  // Grants and RFPs are different work -- different documents, different deadlines, read by
+  // different people -- so a workspace that does both keeps them in separate lists rather than
+  // one mixed pile. A workspace without the RFP add-on has only grants, so it sees no switch.
+  const canRfp = Boolean(plan && plan.features && plan.features.includes('rfp'));
+  const [kind, setKind] = useState('grant');
   const [tab, setTab] = useState('active');
   const [projects, setProjects] = useState(null);
   const [error, setError] = useState('');
@@ -29,11 +36,21 @@ export default function Projects() {
     return () => { cancelled = true; };
   }, [tab, q, status, owner, sort]);
 
-  const filtered = (projects || []).filter(p => tab === 'active' || !q || p.name.toLowerCase().includes(q.toLowerCase()));
+  const rfpTab = canRfp && kind === 'rfp';
+  const filtered = (projects || [])
+    .filter(p => !canRfp || (p.kind || 'grant') === kind)
+    .filter(p => tab === 'active' || !q || p.name.toLowerCase().includes(q.toLowerCase()));
 
   return (
     <div>
-      <PageHeader title="Projects" subtitle="Every grant application your team is working on." actions={canEdit && <Button to="/app/projects/new">+ New project</Button>} />
+      <PageHeader
+        title="Projects"
+        subtitle={rfpTab ? 'Every solicitation your team is responding to.' : 'Every grant application your team is working on.'}
+        actions={canEdit && <Button to={rfpTab ? '/app/projects/new?kind=rfp' : '/app/projects/new'}>{rfpTab ? '+ New RFP response' : '+ New project'}</Button>}
+      />
+      {/* The kind comes first because it decides what the rest of the page is about; Active,
+          Completed and Archived then cut whichever list you are looking at. */}
+      {canRfp && <Tabs active={kind} onChange={setKind} tabs={[{ id: 'grant', label: 'Grants' }, { id: 'rfp', label: 'RFPs' }]} />}
       <Tabs active={tab} onChange={setTab} tabs={[{ id: 'active', label: 'Active' }, { id: 'completed', label: 'Completed' }, { id: 'archived', label: 'Archived' }]} />
 
       <div className="row wrap mb-3">
@@ -65,8 +82,14 @@ export default function Projects() {
       {!projects && !error && <Loading />}
       {projects && filtered.length === 0 && (
         <Card>
-          <EmptyState icon="▤" title={tab === 'active' ? 'No active projects' : `No ${tab} projects`} action={tab === 'active' && canEdit && <Button to="/app/projects/new">Create a project</Button>}>
-            {tab === 'active' ? 'Create a project from a grant application to get your team started.' : 'Projects will appear here as their status changes.'}
+          <EmptyState
+            icon="▤"
+            title={tab === 'active' ? (rfpTab ? 'No active RFP responses' : 'No active projects') : `No ${tab} ${rfpTab ? 'RFP responses' : 'projects'}`}
+            action={tab === 'active' && canEdit && <Button to={rfpTab ? '/app/projects/new?kind=rfp' : '/app/projects/new'}>{rfpTab ? 'Start an RFP response' : 'Create a project'}</Button>}
+          >
+            {tab === 'active'
+              ? (rfpTab ? 'Start one from a solicitation and it downloads as a presentable proposal, with a cover page and numbered sections.' : 'Create a project from a grant application to get your team started.')
+              : `${rfpTab ? 'RFP responses' : 'Projects'} will appear here as their status changes.`}
           </EmptyState>
         </Card>
       )}

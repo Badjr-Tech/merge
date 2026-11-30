@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { parseQuestions } from '../lib/parseQuestions';
 import { useToast } from '../context/ToastContext';
@@ -11,6 +11,8 @@ const blankQ = () => ({ text: '', section: '', type: 'text', assignedToId: '', m
 
 export default function NewProject() {
   const navigate = useNavigate();
+  // Arriving from the RFPs tab, which has already said which kind of thing this is.
+  const [params] = useSearchParams();
   const toast = useToast();
   const { plan } = usePlan();
   const writerMode = plan?.kind === 'writer';
@@ -19,6 +21,7 @@ export default function NewProject() {
   // than through has(), which answers true until the plan has loaded -- fine for hiding an
   // upgrade prompt for a second, wrong for a feature nobody is supposed to see yet.
   const canRfp = Boolean(plan && plan.features && plan.features.includes('rfp'));
+  useEffect(() => { if (canRfp && params.get('kind') === 'rfp') setForm(f => (f.kind === 'rfp' ? f : { ...f, kind: 'rfp' })); }, [canRfp, params]);
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState({ kind: 'grant', name: '', description: '', deadlineDate: '', themeAngle: '', possiblePartnership: '', kickoffAt: '', kickoffNote: '' });
   const [questions, setQuestions] = useState([blankQ()]);
