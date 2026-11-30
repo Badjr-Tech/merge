@@ -1934,7 +1934,7 @@ router.put('/questions/:questionId', auth, async (req, res) => {
     let question = await prisma.question.findUnique({
       where: { id: questionId },
       include: {
-        project: { select: { companyId: true, ownerId: true } },
+        project: { select: { companyId: true, ownerId: true, company: { select: { kind: true } } } },
         lockedBy: { select: { id: true, username: true, name: true } },
       },
     });
@@ -1972,10 +1972,39 @@ router.put('/questions/:questionId', auth, async (req, res) => {
     }
 
     const wasSubmitted = question.status === 'submitted';
+
+    // A submitted answer is settled work: it can be inside a merged document, or out for
+    // approval with somebody reading it right now. Changing it has to be a deliberate act, so
+    // it is reopened first and then edited, which also tells the team it moved. Editing in
+    // place left no trace that a finished answer had changed under them.
+    //
+    // Two exceptions. A solo writer has no submit-and-reopen cycle, only Save, so the rule would
+    // be nothing but an obstacle. And an approver with this proposal in front of them is already
+    // making a deliberate correction, and reopening would un-submit the answer out from under
+    // the approval they are in the middle of.
+    const reopening = status !== undefined && status !== 'submitted';
+    const changingAnswer = answer !== undefined && String(answer) !== String(question.answer || '');
+    const soloWriter = question.project.company && question.project.company.kind === 'writer';
+    if (wasSubmitted && changingAnswer && !reopening && !soloWriter) {
+      const onDuty = req.user.role === 'approver' && await prisma.approvalRequest.findFirst({
+        where: { projectId: question.projectId, approverId: req.user.id, status: 'pending' },
+        select: { id: true },
+      });
+      if (!onDuty) {
+        return res.status(409).json({
+          msg: 'This answer has been submitted. Reopen it before making changes.',
+          reopen: true,
+        });
+      }
+    }
+
     const updatedData = {};
     if (answer !== undefined) {
       updatedData.answer = answer;
     }
+    // Reopening is not a save. Taking the text sent alongside it would let an edit ride in on
+    // the reopen, which is the silent change this rule exists to stop.
+    if (wasSubmitted && reopening && !soloWriter) delete updatedData.answer;
     if (status !== undefined) {
       updatedData.status = status;
     }

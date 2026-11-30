@@ -189,7 +189,9 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
             <>
               <LockedNotice lockedBy={lock.blockedBy} />
               {!lockedOut && (writerMode || q.status !== 'submitted') && <SimilarAnswers questionId={q.id} onUse={(text) => { setAnswer(a => a.trim() ? `${a}\n\n${text}` : text); toast.success('Added to your draft. Edit it, then save or submit.'); }} />}
-              <Textarea ref={answerRef} rows={6} value={answer} onChange={e => { setAnswer(e.target.value); lock.touch(); }} onFocus={() => { setEngaged(true); lock.touch(); }} onBlur={() => { if (answer === (q.answer || '')) lock.release(); }} readOnly={lockedOut} placeholder={lockedOut ? 'Read-only while someone else is writing.' : 'No answer yet. Write one here…'} />
+              {/* Read-only once submitted, for everyone except a solo writer, who has no
+                  submit-and-reopen cycle. Reopening is how a finished answer changes. */}
+              <Textarea ref={answerRef} rows={6} value={answer} onChange={e => { setAnswer(e.target.value); lock.touch(); }} onFocus={() => { setEngaged(true); lock.touch(); }} onBlur={() => { if (answer === (q.answer || '')) lock.release(); }} readOnly={lockedOut || (!writerMode && q.status === 'submitted')} placeholder={lockedOut ? 'Read-only while someone else is writing.' : (!writerMode && q.status === 'submitted') ? 'Submitted. Reopen it to make changes.' : 'No answer yet. Write one here…'} />
               <div className={`count-hint ${lc.over ? 'over' : lc.limit ? 'ok' : ''}`}>{lc.count} {lc.unit}{lc.limit ? ` of ${lc.limit}` : ''}{lc.over ? ' · over the limit' : ''}</div>
               {!lockedOut && <Placeholders text={answer} onChange={setAnswer} onLocate={locate} projectId={project?.id} />}
             </>
@@ -202,7 +204,7 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
             {isAdmin && <Button variant="danger" size="sm" onClick={remove}>Delete</Button>}
             {canAnswer && !isUpload && writerMode && <Button size="sm" onClick={() => saveAnswer()} loading={saving} disabled={lockedOut}>Save</Button>}
             {canAnswer && !isUpload && !writerMode && (q.status === 'submitted' ? (
-              <Button variant="secondary" size="sm" onClick={() => saveAnswer('in-progress')} loading={saving} disabled={lockedOut}>Reopen</Button>
+              <Button variant="secondary" size="sm" onClick={() => saveAnswer('in-progress')} loading={saving} disabled={lockedOut}>Reopen to edit</Button>
             ) : (
               <>
                 <Button variant="secondary" size="sm" onClick={() => saveAnswer()} loading={saving} disabled={lockedOut}>Save</Button>

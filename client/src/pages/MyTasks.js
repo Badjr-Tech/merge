@@ -39,6 +39,11 @@ function TaskCard({ q, project, onSaved }) {
   const lock = useQuestionLock(q.id, engaged);
   const [conflict, setConflict] = useState(null);
   const lockedOut = Boolean(lock.blockedBy);
+  // A submitted answer is read-only until it is reopened. The box used to stay editable and the
+  // Reopen button simply vanished as soon as you typed, so a finished answer could be rewritten
+  // without anything marking it as reopened -- including while an approver was reading it.
+  const settled = q.status === 'submitted';
+  const readOnly = lockedOut || settled;
 
   // `force` is the deliberate overwrite offered by the conflict popup. Without it the save
   // carries the version this person loaded, so the server can refuse one that would bury an
@@ -79,13 +84,13 @@ function TaskCard({ q, project, onSaved }) {
       </div>
       <LockedNotice lockedBy={lock.blockedBy} />
       {!lockedOut && q.status !== 'submitted' && <SimilarAnswers questionId={q.id} onUse={(text) => { setAnswer(a => a.trim() ? `${a}\n\n${text}` : text); toast.success('Added to your draft. Edit it, then save or submit.'); }} />}
-      <Textarea ref={answerRef} className="mt-2" rows={5} value={answer} onChange={e => { setAnswer(e.target.value); lock.touch(); }} onFocus={() => { setEngaged(true); lock.touch(); }} onBlur={() => { if (!dirty) lock.release(); }} readOnly={lockedOut} placeholder={lockedOut ? 'Read-only while someone else is writing.' : 'Write your answer here…'} />
+      <Textarea ref={answerRef} className="mt-2" rows={5} value={answer} onChange={e => { setAnswer(e.target.value); lock.touch(); }} onFocus={() => { setEngaged(true); lock.touch(); }} onBlur={() => { if (!dirty) lock.release(); }} readOnly={readOnly} placeholder={lockedOut ? 'Read-only while someone else is writing.' : settled ? 'Submitted. Reopen it to make changes.' : 'Write your answer here…'} />
       <div className={`count-hint ${lc.over ? 'over' : lc.limit ? 'ok' : ''}`}>{lc.count} {lc.unit}{lc.limit ? ` of ${lc.limit}` : ''}{lc.over ? ' · over the limit' : ''}</div>
       {!lockedOut && <Placeholders text={answer} onChange={setAnswer} onLocate={locate} projectId={project?.id} />}
       <div className="row mt-1" style={{ justifyContent: 'flex-end' }}>
-        {q.status !== 'submitted' && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} disabled={saving} />}
-        {q.status === 'submitted' && !dirty ? (
-          <Button variant="secondary" size="sm" onClick={() => save('in-progress')} loading={saving} disabled={lockedOut}>Reopen</Button>
+        {!settled && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} disabled={saving} />}
+        {settled ? (
+          <Button variant="secondary" size="sm" onClick={() => save('in-progress')} loading={saving} disabled={lockedOut}>Reopen to edit</Button>
         ) : (
           <>
             <Button variant="secondary" size="sm" onClick={() => save()} loading={saving} disabled={lockedOut || (!dirty && q.status !== 'pending')}>Save draft</Button>
