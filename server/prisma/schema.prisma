@@ -245,6 +245,12 @@ model ApprovalRequest {
   projectId     String
   requestedById String
   approverId    String
+  // 1 is the first sign-off, 2 the one that follows it. A proposal with a single approver has
+  // one row at level 1; the second level is the owner's choice per grant, not a workspace rule.
+  level         Int       @default(1)
+  // pending: it is this approver's turn now. waiting: queued behind the level below, and
+  // deliberately invisible to the approver's inbox until that one signs off. Then the usual
+  // approved / rejected / rescinded, plus cancelled for a queued level whose turn never came.
   status        String    @default("pending")
   comments      String?
   requestedAt   DateTime  @default(now())

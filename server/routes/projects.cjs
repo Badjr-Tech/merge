@@ -1428,7 +1428,7 @@ router.get('/pending-approval', auth, async (req, res) => {
 // @desc    Request approval for a project
 // @access  Private
 router.post('/:id/request-approval', auth, async (req, res) => {
-  const { approverId } = req.body;
+  const { approverId, secondApproverId } = req.body;
 
   try {
     const project = await prisma.project.findUnique({ where: { id: req.params.id } });
@@ -1450,6 +1450,19 @@ router.post('/:id/request-approval', auth, async (req, res) => {
       return res.status(400).json({ msg: 'Invalid approver selected' });
     }
 
+    // The second level is optional and chosen per grant. It only means anything once the first
+    // has signed off, so it is checked here but not told about anything yet.
+    let second = null;
+    if (secondApproverId) {
+      if (secondApproverId === approverId) {
+        return res.status(400).json({ msg: 'The second approver has to be someone other than the first.' });
+      }
+      second = await prisma.user.findUnique({ where: { id: secondApproverId } });
+      if (!second || second.companyId !== project.companyId || second.role !== 'approver') {
+        return res.status(400).json({ msg: 'Invalid second approver selected' });
+      }
+    }
+
     // Approval covers the answers as submitted; merging is the owner's step afterwards
     const allIn = await prisma.question.count({ where: { projectId: project.id, status: { not: 'submitted' } } });
     const total = await prisma.question.count({ where: { projectId: project.id } });
@@ -1462,15 +1475,37 @@ router.post('/:id/request-approval', auth, async (req, res) => {
       data: { status: 'pending_approval' },
     });
 
+    // A fresh request supersedes anything still open from a previous one, so a re-request does
+    // not leave a second approver queued behind a sign-off that is no longer happening.
+    await prisma.approvalRequest.updateMany({
+      where: { projectId: req.params.id, status: { in: ['pending', 'waiting'] } },
+      data: { status: 'rescinded', respondedAt: new Date() },
+    });
+
     // Create approval request log
     const approvalRequest = await prisma.approvalRequest.create({
       data: {
         projectId: req.params.id,
         requestedById: req.user.id,
         approverId: approverId,
+        level: 1,
         status: 'pending',
       },
     });
+
+    // Queued, not pending: the second approver's inbox stays clear until the first signs off,
+    // so nobody reads a proposal that is still going to change.
+    if (second) {
+      await prisma.approvalRequest.create({
+        data: {
+          projectId: req.params.id,
+          requestedById: req.user.id,
+          approverId: second.id,
+          level: 2,
+          status: 'waiting',
+        },
+      });
+    }
 
     // Tell the approver — without this the request sits unseen until they happen to log in.
     (async () => {
@@ -1481,12 +1516,12 @@ router.post('/:id/request-approval', auth, async (req, res) => {
       await notify({
         user: approver, companyId: project.companyId, type: 'approval_requested',
         title: `${who} asked you to approve ${project.name}`,
-        body: `All ${total} answer${total === 1 ? '' : 's'} submitted.${project.deadlineDate ? ` Due ${new Date(project.deadlineDate).toDateString()}.` : ''}`,
-        link: `/app/projects/${project.id}`,
+        body: `All ${total} answer${total === 1 ? '' : 's'} submitted.${second ? ' Yours is the first of two sign-offs.' : ''}${project.deadlineDate ? ` Due ${new Date(project.deadlineDate).toDateString()}.` : ''}`,
+        link: `/app/approvals/${project.id}`,
         replyTo: requester && requester.email,
         email: {
         subject: `${who} asked you to approve "${project.name}"`,
-        html: layout('A proposal needs your approval', `<p>Hi ${esc(approver.name || approver.username)},</p><p>${esc(who)} finished <strong>${esc(project.name)}</strong> and asked for your approval. All ${total} answer${total === 1 ? ' is' : 's are'} submitted.</p>${due}<p>Read it through, then approve it or send it back with notes on the questions that need work.</p>${button(appUrl(`/app/projects/${project.id}`), 'Review the proposal')}`),
+        html: layout('A proposal needs your approval', `<p>Hi ${esc(approver.name || approver.username)},</p><p>${esc(who)} finished <strong>${esc(project.name)}</strong> and asked for your approval. All ${total} answer${total === 1 ? ' is' : 's are'} submitted.</p>${due}<p>Read it through, then approve it or send it back with notes on the questions that need work.</p>${second ? `<p>Yours is the first of two sign-offs. ${esc(second.name || second.username)} sees it after you approve it.</p>` : ''}${button(appUrl(`/app/approvals/${project.id}`), 'Review the proposal')}`),
         text: `${who} asked you to approve "${project.name}". All ${total} answers are submitted.${project.deadlineDate ? ` Due ${new Date(project.deadlineDate).toDateString()}.` : ''}\n\n${appUrl(`/app/projects/${project.id}`)}`,
         },
       });
@@ -1568,14 +1603,70 @@ router.put('/:id/respond-approval', auth, async (req, res) => {
       },
     });
 
+    // An approval at the first level is a handover, not an outcome: the proposal stays out for
+    // approval and moves to whoever was queued behind this one. Only the last level decides.
+    const nextUp = approvalStatus === 'approved'
+      ? await prisma.approvalRequest.findFirst({
+        where: { projectId: req.params.id, status: 'waiting', level: { gt: approvalRequest.level } },
+        orderBy: { level: 'asc' },
+        include: { approver: { select: { id: true, email: true, name: true, username: true, companyId: true, assignmentEmails: true } } },
+      })
+      : null;
+
+    // A rejection ends the chain. Leaving a queued level alive would hand the next approver a
+    // proposal that has already been sent back to the writer.
+    if (approvalStatus === 'rejected') {
+      await prisma.approvalRequest.updateMany({
+        where: { projectId: req.params.id, status: 'waiting' },
+        data: { status: 'cancelled', respondedAt: new Date() },
+      });
+    }
+
+    const approver = await prisma.user.findUnique({ where: { id: req.user.id }, select: { name: true, username: true } });
+    const who = approver.name || approver.username;
+
+    if (nextUp) {
+      await prisma.approvalRequest.update({
+        where: { id: nextUp.id },
+        data: { status: 'pending', requestedAt: new Date() },
+      });
+      const handover = await prisma.project.findUnique({
+        where: { id: req.params.id },
+        include: { owner: { select: { id: true, companyId: true, email: true, name: true, username: true } } },
+      });
+      const nextName = nextUp.approver.name || nextUp.approver.username;
+      notify({
+        user: nextUp.approver, companyId: handover.companyId, type: 'approval_requested',
+        title: `${who} approved ${handover.name} — it is with you now`,
+        body: `${who} signed off on the first level. Yours is the last word on it.`,
+        link: `/app/approvals/${handover.id}`,
+        email: {
+          subject: `Your approval is the last step on "${handover.name}"`,
+          html: layout('A proposal needs your approval', `<p>Hi ${esc(nextName)},</p><p><strong>${esc(handover.name)}</strong> has had its first sign-off from ${esc(who)}${comments ? ', who left a note' : ''}.</p>${comments ? `<blockquote style="border-left:3px solid #7fab61;margin:12px 0;padding:6px 12px">${esc(comments)}</blockquote>` : ''}<p>Read it through, then approve it or send it back with notes on the questions that need work. Yours is the final approval.</p>${button(appUrl(`/app/approvals/${handover.id}`), 'Review the proposal')}`),
+          text: `${who} approved "${handover.name}" at the first level. Your approval is the last step: ${appUrl(`/app/approvals/${handover.id}`)}`,
+        },
+      }).catch(() => {});
+      // The owner asked for two sign-offs, so "halfway there" is news worth having.
+      notify({
+        user: handover.owner, companyId: handover.companyId, type: 'approval_decided',
+        title: `${who} approved ${handover.name} — now with ${nextName}`,
+        body: 'First of two sign-offs done.',
+        link: `/app/projects/${handover.id}`,
+        email: {
+          subject: `${who} approved "${handover.name}" — now with ${nextName}`,
+          html: layout('First sign-off done', `<p>${esc(who)} approved <strong>${esc(handover.name)}</strong>.</p>${comments ? `<blockquote style="border-left:3px solid #7fab61;margin:12px 0;padding:6px 12px">${esc(comments)}</blockquote>` : ''}<p>It has gone to ${esc(nextName)} for the second and final approval. Nothing to do until that comes back.</p>${button(appUrl(`/app/projects/${handover.id}`), 'Open the project')}`),
+          text: `${who} approved "${handover.name}". It is now with ${nextName} for the second approval. ${appUrl(`/app/projects/${handover.id}`)}`,
+        },
+      }).catch(() => {});
+      return res.json({ msg: `Approved and sent to ${nextName}`, handedTo: { id: nextUp.approver.id, name: nextName } });
+    }
+
     // Update project status based on approval response
     const updatedProject = await prisma.project.update({
       where: { id: req.params.id },
       data: { status: approvalStatus },
       include: { owner: { select: { id: true, companyId: true, email: true, name: true, username: true } } },
     });
-    const approver = await prisma.user.findUnique({ where: { id: req.user.id }, select: { name: true, username: true } });
-    const who = approver.name || approver.username;
     notify({
       user: updatedProject.owner,
       companyId: updatedProject.companyId,
@@ -2044,7 +2135,7 @@ router.put('/:id/rescind-approval', auth, async (req, res) => {
 
     const project = await prisma.project.findUnique({
       where: { id },
-      include: { approvalRequests: { where: { status: 'pending' } } },
+      include: { approvalRequests: { where: { status: { in: ['pending', 'waiting'] } } } },
     });
 
     if (!project) {
@@ -2061,9 +2152,10 @@ router.put('/:id/rescind-approval', auth, async (req, res) => {
       data: { status: 'draft' },
     });
 
-    // Update all pending approval requests for this project to 'rescinded'
+    // Both the level whose turn it is and any level queued behind it: withdrawing the request
+    // has to clear the whole chain, or the second approver inherits a request nobody wants.
     await prisma.approvalRequest.updateMany({
-      where: { projectId: id, status: 'pending' },
+      where: { projectId: id, status: { in: ['pending', 'waiting'] } },
       data: { status: 'rescinded', respondedAt: new Date() },
     });
 

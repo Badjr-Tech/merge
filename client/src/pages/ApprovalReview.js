@@ -261,8 +261,11 @@ function InnerApprovalReview() {
     }
     setBusy(approvalStatus);
     try {
-      await api.put(`/api/projects/${id}/respond-approval`, { approvalStatus, comments: comments.trim() || undefined });
-      toast.success(approvalStatus === 'approved' ? 'Approved.' : 'Sent back with your notes.');
+      const r = await api.put(`/api/projects/${id}/respond-approval`, { approvalStatus, comments: comments.trim() || undefined });
+      const handedTo = r.data && r.data.handedTo;
+      toast.success(approvalStatus !== 'approved'
+        ? 'Sent back with your notes.'
+        : handedTo ? `Approved. It has gone to ${handedTo.name} for the final sign-off.` : 'Approved.');
       navigate('/app/approvals');
     } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
   };
@@ -277,8 +280,15 @@ function InnerApprovalReview() {
   );
   if (!project) return <Loading />;
 
+  // Whose turn it is now, and who is queued behind them. A second level is the owner's choice
+  // per grant, so most proposals have no queued row at all.
   const pending = (project.approvalRequests || []).find(a => a.status === 'pending');
+  const queued = (project.approvalRequests || []).find(a => a.status === 'waiting');
   const mine = pending && pending.approverId === user?.id;
+  const mineIsNext = queued && queued.approverId === user?.id;
+  const firstDone = pending && pending.level > 1
+    ? (project.approvalRequests || []).find(a => a.status === 'approved' && a.level < pending.level)
+    : null;
   const questions = project.questions || [];
   const unanswered = questions.filter(q => !q.answer || !q.answer.trim()).length;
 
@@ -301,18 +311,26 @@ function InnerApprovalReview() {
         {pending ? ` · sent for approval ${formatDateTime(pending.requestedAt)}` : ''}
       </p>
       <div className="row mb-3">
-        <Badge tone="gold">For your approval</Badge>
+        <Badge tone="gold">{mine ? (queued ? 'First of two approvals' : pending.level > 1 ? 'Final approval' : 'For your approval') : 'Out for approval'}</Badge>
         <span className="small muted">{questions.length} question{questions.length === 1 ? '' : 's'}{unanswered ? ` · ${unanswered} with no answer yet` : ' · all answered'}</span>
       </div>
 
       {project.description && <Card pad className="mb-3"><div className="small muted mb-1">What this grant is for</div><div className="pre-wrap">{project.description}</div></Card>}
       {project.details?.themeAngle && <Card pad className="mb-3"><div className="small muted mb-1">The angle every answer follows</div><div className="pre-wrap">{project.details.themeAngle}</div></Card>}
 
+      {mine && firstDone && (
+        <div className="callout callout-gold mb-3 small">
+          {displayName(firstDone.approver)} already approved this at the first level{firstDone.comments ? <>, with a note: <em>{firstDone.comments}</em></> : '.'} Yours is the final word.
+        </div>
+      )}
+
       {!mine && (
         <div className="callout callout-gold mb-3 small">
-          {pending
-            ? <>This proposal is waiting on {displayName(pending.approver)}, not you. You can read it and leave notes, but the decision is theirs.</>
-            : <>Nobody has this proposal out for approval right now. You can read it and leave notes.</>}
+          {mineIsNext
+            ? <>This comes to you for the final approval once {displayName(pending.approver)} has signed off. Read it and leave notes now if you want to; you cannot decide on it yet.</>
+            : pending
+              ? <>This proposal is waiting on {displayName(pending.approver)}, not you. You can read it and leave notes, but the decision is theirs.{queued && <> {displayName(queued.approver)} signs off after that.</>}</>
+              : <>Nobody has this proposal out for approval right now. You can read it and leave notes.</>}
         </div>
       )}
 
@@ -328,15 +346,17 @@ function InnerApprovalReview() {
         <Card pad className="mb-3">
           <h3 className="mt-0">Your decision</h3>
           <p className="small muted">
-            Approving tells {displayName(project.owner)} to merge the answers and finalize the proposal.
-            Requesting changes sends it back with your notes{openNotes.length ? `, including the ${openNotes.length} you left above` : ''}.
+            {queued
+              ? <>Approving passes this to {displayName(queued.approver)} for the second and final sign-off. It is not finished until they approve it too.</>
+              : <>Approving tells {displayName(project.owner)} to merge the answers and finalize the proposal.</>}
+            {' '}Requesting changes sends it straight back to {displayName(project.owner)} with your notes{openNotes.length ? `, including the ${openNotes.length} you left above` : ''}{queued ? `, and ${displayName(queued.approver)} never sees it` : ''}.
           </p>
           <Field label="Notes for the writer" hint={openNotes.length ? 'The notes you left on individual answers go with this.' : 'Required if you are requesting changes.'}>
             <Textarea rows={4} value={comments} onChange={e => setComments(e.target.value)} />
           </Field>
           <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
             <Button variant="danger" loading={busy === 'rejected'} onClick={() => respond('rejected')}>Request changes</Button>
-            <Button loading={busy === 'approved'} onClick={() => respond('approved')}><Check size={16} /> Approve</Button>
+            <Button loading={busy === 'approved'} onClick={() => respond('approved')}><Check size={16} /> {queued ? `Approve and send to ${displayName(queued.approver)}` : 'Approve'}</Button>
           </div>
         </Card>
       )}

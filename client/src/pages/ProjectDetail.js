@@ -285,6 +285,7 @@ export default function ProjectDetail() {
   const [newQ, setNewQ] = useState({ text: '', section: '', type: 'text', assignedToId: '', maxLimit: '', limitUnit: 'words' });
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [approverId, setApproverId] = useState('');
+  const [secondApproverId, setSecondApproverId] = useState('');
   const [snapshot, setSnapshot] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -308,7 +309,13 @@ export default function ProjectDetail() {
   const prog = projectProgress(project);
   const due = dueLabel(project.deadlineDate);
   const approvers = users.filter(u => u.role === 'approver');
-  const latestApproval = project.approvalRequests && project.approvalRequests[0];
+  // approvalRequests comes back newest-request-first, and a two-level request writes both rows
+  // at once, so [0] is not reliably the one that matters. The level numbers are, so read from
+  // those: whose turn it is now, who is queued behind them, and the last decision anyone made.
+  const openApprovals = (project.approvalRequests || []).filter(a => a.status === 'pending' || a.status === 'waiting').sort((a, b) => a.level - b.level);
+  const currentApproval = openApprovals.find(a => a.status === 'pending');
+  const queuedApproval = openApprovals.find(a => a.status === 'waiting');
+  const decidedApproval = (project.approvalRequests || []).find(a => a.status === 'approved' || a.status === 'rejected');
   const allSubmitted = prog.total > 0 && prog.done === prog.total;
 
   const openEdit = () => {
@@ -351,8 +358,11 @@ export default function ProjectDetail() {
   const requestApproval = async () => {
     if (!approverId) return;
     setBusy(true);
-    try { await api.post(`/api/projects/${id}/request-approval`, { approverId }); toast.success('Approval requested.'); setApprovalOpen(false); load(); }
-    catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+    try {
+      await api.post(`/api/projects/${id}/request-approval`, { approverId, secondApproverId: secondApproverId || undefined });
+      toast.success(secondApproverId ? 'Sent for the first of two approvals.' : 'Approval requested.');
+      setApprovalOpen(false); load();
+    } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
   };
   const act = async (label, fn, opts) => {
     if (opts && !(await confirm(opts))) return;
@@ -418,7 +428,7 @@ export default function ProjectDetail() {
           {canManage && !project.isCompleted && <Button variant="secondary" onClick={openEdit}>Edit details</Button>}
           {canManage && !project.isCompleted && (writerMode || !has('approvals')) && project.reviewStatus !== 'pending' && <Button variant="accent" disabled={!allSubmitted} title={allSubmitted ? '' : 'Every answer must be submitted first'} onClick={() => { setReviewResult(null); setReviewForm({ reviewerName: project.reviewerName || '', reviewerEmail: project.reviewerEmail || '', message: '' }); setReviewOpen(true); }}>Send for review</Button>}
           {canManage && project.reviewStatus === 'pending' && <Button variant="secondary" onClick={() => act('Review request withdrawn.', () => api.delete(`/api/projects/${id}/review-link`))}>Withdraw review</Button>}
-          {canManage && !project.isCompleted && !writerMode && has('approvals') && project.status !== 'pending_approval' && <Button variant="accent" disabled={!allSubmitted} title={allSubmitted ? '' : 'Every answer must be submitted first'} onClick={() => { setApproverId(approvers[0]?.id || ''); setApprovalOpen(true); }}>Request approval</Button>}
+          {canManage && !project.isCompleted && !writerMode && has('approvals') && project.status !== 'pending_approval' && <Button variant="accent" disabled={!allSubmitted} title={allSubmitted ? '' : 'Every answer must be submitted first'} onClick={() => { setApproverId(approvers[0]?.id || ''); setSecondApproverId(''); setApprovalOpen(true); }}>Request approval</Button>}
           {isAdmin && !writerMode && project.status === 'pending_approval' && !project.reviewToken && <Button variant="secondary" onClick={() => act('Approval request withdrawn.', () => api.put(`/api/projects/${id}/rescind-approval`))}>Withdraw request</Button>}
           <Button variant="secondary" onClick={() => setNotesOpen(o => !o)}>{notesOpen ? 'Hide notes' : 'Notes'}</Button>
           {canManage && !project.isCompleted && <Button variant="secondary" onClick={() => act('Project marked complete.', () => api.put(`/api/projects/${id}`, { isCompleted: true }), { title: 'Mark as completed', message: 'Completed projects move to Past proposals and become read-only for answers.', confirmLabel: 'Mark complete' })}>Mark complete</Button>}
@@ -447,11 +457,15 @@ export default function ProjectDetail() {
       {project.reviewStatus === 'changes' && (
         <div className="callout callout-danger mb-3"><strong>Changes requested{project.reviewerName ? ` by ${project.reviewerName}` : ''}:</strong> <span className="pre-wrap">{project.reviewComments}</span>{(project.reviewComments2 || []).filter(n => !n.questionId && !n.resolved).map(n => <div key={n.id} className="mt-1 small">• {n.body}</div>)}{(project.reviewComments2 || []).some(n => n.questionId && !n.resolved) && <div className="tiny mt-1">Open the questions marked with reviewer notes below.</div>}</div>
       )}
-      {!writerMode && project.status === 'rejected' && !project.reviewToken && latestApproval?.comments && (
-        <div className="callout callout-danger mb-3"><strong>Changes requested by {displayName(latestApproval.approver)}:</strong> {latestApproval.comments}</div>
+      {!writerMode && project.status === 'rejected' && !project.reviewToken && decidedApproval?.comments && (
+        <div className="callout callout-danger mb-3"><strong>Changes requested by {displayName(decidedApproval.approver)}:</strong> {decidedApproval.comments}</div>
       )}
-      {!writerMode && project.status === 'pending_approval' && !project.reviewToken && latestApproval && (
-        <div className="callout callout-gold mb-3">Waiting on {displayName(latestApproval.approver)} to approve. Requested {formatDateTime(latestApproval.requestedAt)}.</div>
+      {!writerMode && project.status === 'pending_approval' && !project.reviewToken && currentApproval && (
+        <div className="callout callout-gold mb-3">
+          Waiting on {displayName(currentApproval.approver)} to approve. Requested {formatDateTime(currentApproval.requestedAt)}.
+          {queuedApproval && <> Then it goes to {displayName(queuedApproval.approver)} for the second and final approval.</>}
+          {!queuedApproval && currentApproval.level > 1 && <> This is the second and final approval.</>}
+        </div>
       )}
 
       <div className="project-overview mb-3">
@@ -541,9 +555,9 @@ export default function ProjectDetail() {
           <div className="card-header"><h3>Approval history</h3></div>
           {!project.approvalRequests?.length ? <EmptyState icon="✓" title="No approval requests yet">When the proposal is ready, request approval from an approver on your team.</EmptyState> : (
             <div className="table-wrap"><table className="table">
-              <thead><tr><th>Requested</th><th>By</th><th>Approver</th><th>Outcome</th><th>Comments</th></tr></thead>
+              <thead><tr><th>Requested</th><th>By</th><th>Approver</th><th>Level</th><th>Outcome</th><th>Comments</th></tr></thead>
               <tbody>{project.approvalRequests.map(a => (
-                <tr key={a.id}><td>{formatDateTime(a.requestedAt)}</td><td>{displayName(a.requestedBy)}</td><td>{displayName(a.approver)}</td><td><Badge tone={a.status === 'approved' ? 'green' : a.status === 'rejected' ? 'danger' : a.status === 'pending' ? 'gold' : 'gray'}>{a.status}</Badge></td><td className="small">{a.comments || '—'}</td></tr>
+                <tr key={a.id}><td>{formatDateTime(a.requestedAt)}</td><td>{displayName(a.requestedBy)}</td><td>{displayName(a.approver)}</td><td className="small muted">{a.level > 1 ? 'Second' : 'First'}</td><td><Badge tone={a.status === 'approved' ? 'green' : a.status === 'rejected' ? 'danger' : a.status === 'pending' ? 'gold' : 'gray'}>{a.status === 'waiting' ? 'queued' : a.status}</Badge></td><td className="small">{a.comments || '—'}</td></tr>
               ))}</tbody>
             </table></div>
           )}
@@ -600,7 +614,16 @@ export default function ProjectDetail() {
         ) : (
           <>
             {!allSubmitted && <div className="callout callout-gold mb-2 small">Not every answer is submitted yet. The approver will see the proposal as it is now.</div>}
-            <Field label="Approver"><Select value={approverId} onChange={e => setApproverId(e.target.value)}>{approvers.map(u => <option key={u.id} value={u.id}>{displayName(u)}</option>)}</Select></Field>
+            <Field label="Approver" hint={secondApproverId ? 'They read it first.' : undefined}><Select value={approverId} onChange={e => { setApproverId(e.target.value); if (e.target.value === secondApproverId) setSecondApproverId(''); }}>{approvers.map(u => <option key={u.id} value={u.id}>{displayName(u)}</option>)}</Select></Field>
+            {/* Two levels is a choice per grant, not a workspace rule: a small letter of interest
+                does not need the executive director, and a six-figure application does. */}
+            <Field label="Second approver" hint="Optional. They only see it once the first approver has signed off, and theirs is the final word.">
+              <Select value={secondApproverId} onChange={e => setSecondApproverId(e.target.value)} disabled={approvers.length < 2}>
+                <option value="">No second approval needed</option>
+                {approvers.filter(u => u.id !== approverId).map(u => <option key={u.id} value={u.id}>{displayName(u)}</option>)}
+              </Select>
+            </Field>
+            {approvers.length < 2 && <div className="tiny muted">A second level needs another person with the approver role on your team.</div>}
           </>
         )}
       </Modal>
