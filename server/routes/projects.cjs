@@ -1110,6 +1110,7 @@ router.get('/:id', auth, async (req, res) => {
           include: {
             assignedTo: { select: { id: true, username: true, name: true } },
             lockedBy: { select: { id: true, username: true, name: true } },
+            attestedBy: { select: { id: true, username: true, name: true } },
             file: { select: { id: true, filename: true } },
             assignmentLogs: {
               include: {
@@ -1928,7 +1929,7 @@ async function mayWriteAnswer(req, question) {
 
 router.put('/questions/:questionId', auth, async (req, res) => {
   const { questionId } = req.params;
-  const { answer, status, fileId, baseUpdatedAt } = req.body;
+  const { answer, status, fileId, baseUpdatedAt, aiAssisted, attested } = req.body;
 
   try {
     let question = await prisma.question.findUnique({
@@ -1998,13 +1999,36 @@ router.put('/questions/:questionId', auth, async (req, res) => {
       }
     }
 
+    // An answer the assistant wrote cannot be saved until the person saving it says they have
+    // read it and that every statement in it is true. The model invents plausible specifics --
+    // numbers, dates, partner names -- and this application goes out over the organization's
+    // signature, so somebody has to own the words before they are stored. Checked here and not
+    // only in the browser, because the rule is the point, not the dialog.
+    //
+    // `aiAssisted` is what the editor reports about the text it is sending: true once a draft
+    // has landed in the box. When it says false the flag clears, which is how an answer rewritten
+    // by hand stops being an assisted one.
+    const aiNow = answer !== undefined && aiAssisted !== undefined ? aiAssisted === true : question.aiDrafted;
+    if (changingAnswer && aiNow && attested !== true) {
+      return res.status(409).json({
+        msg: 'Read the answer and confirm that every statement in it is true before saving it.',
+        attest: true,
+      });
+    }
+
     const updatedData = {};
     if (answer !== undefined) {
       updatedData.answer = answer;
     }
+    if (answer !== undefined && aiAssisted !== undefined) updatedData.aiDrafted = aiNow;
+    // The attestation covers the words it was given for, so changing them retires it.
+    if (changingAnswer) {
+      updatedData.attestedAt = attested === true ? new Date() : null;
+      updatedData.attestedById = attested === true ? req.user.id : null;
+    }
     // Reopening is not a save. Taking the text sent alongside it would let an edit ride in on
     // the reopen, which is the silent change this rule exists to stop.
-    if (wasSubmitted && reopening && !soloWriter) delete updatedData.answer;
+    if (wasSubmitted && reopening && !soloWriter) { delete updatedData.answer; delete updatedData.aiDrafted; delete updatedData.attestedAt; delete updatedData.attestedById; }
     if (status !== undefined) {
       updatedData.status = status;
     }

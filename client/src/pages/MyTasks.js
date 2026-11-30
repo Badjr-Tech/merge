@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { Badge, Button, Card, EmptyState, ErrorBlock, Loading, PageHeader, Textarea } from '../components/ui';
+import { Badge, Button, Card, EmptyState, ErrorBlock, Loading, PageHeader, Textarea, useConfirm } from '../components/ui';
 import { dueLabel, limitCheck, questionStatus } from '../lib/format';
 import SimilarAnswers from '../components/SimilarAnswers';
 import DraftAnswer from '../components/DraftAnswer';
@@ -25,9 +25,15 @@ function TaskCard({ q, project, onSaved }) {
     el.setSelectionRange(i, i + needle.length);
     el.blur(); el.focus();
   };
+  // Whether the assistant wrote any of what is in the box, and the exact text the person last
+  // confirmed as true. Both come back from the server so they survive a reload: a draft saved
+  // on Monday is still a draft the model wrote when it is submitted on Tuesday.
+  const [aiAssisted, setAiAssisted] = useState(Boolean(q.aiDrafted));
+  const [attestedText, setAttestedText] = useState(q.attestedAt ? (q.answer || '') : null);
+  const [confirmTruth, confirmDialog] = useConfirm();
   // The card keeps its identity across a reload, so without this the box would still show the
   // old draft after "Show me the latest" in the conflict popup.
-  useEffect(() => { setAnswer(q.answer || ''); }, [q.answer]);
+  useEffect(() => { setAnswer(q.answer || ''); setAiAssisted(Boolean(q.aiDrafted)); setAttestedText(q.attestedAt ? (q.answer || '') : null); }, [q.answer, q.aiDrafted, q.attestedAt]);
   const [saving, setSaving] = useState(false);
   const dirty = answer !== (q.answer || '');
   const lc = limitCheck(answer, q.maxLimit, q.limitUnit);
@@ -50,13 +56,25 @@ function TaskCard({ q, project, onSaved }) {
   // answer written while they were typing.
   const save = async (status, force = false) => {
     if (status === 'submitted' && !answer.trim()) { toast.error('Write an answer before submitting.'); return; }
+    // Nothing the assistant wrote gets stored until the person saving it has read it and says
+    // every statement in it is true. Asked once per wording: confirm, keep editing, and the next
+    // save asks again, because the sentence that needed checking may be the one that changed.
+    const needsTruthCheck = aiAssisted && answer.trim() && answer !== attestedText;
+    if (needsTruthCheck && !(await confirmTruth({
+      title: 'Confirm this answer',
+      message: 'Merge helped write this answer. Did you read it and confirm that all statements in it are true? Check every name, number and date before you confirm.',
+      confirmLabel: 'Yes, I confirm',
+    }))) return;
     setSaving(true);
     try {
       const r = await api.put(`/api/projects/questions/${q.id}`, {
         answer,
         status: status || (q.status === 'pending' ? 'in-progress' : q.status),
+        aiAssisted,
+        ...(needsTruthCheck ? { attested: true } : {}),
         ...(force || !lock.base ? {} : { baseUpdatedAt: lock.base }),
       });
+      if (needsTruthCheck) setAttestedText(answer);
       if (r.data && r.data.updatedAt) lock.setBase(r.data.updatedAt);
       setConflict(null);
       toast.success(status === 'submitted' ? 'Answer submitted.' : 'Draft saved.');
@@ -88,7 +106,7 @@ function TaskCard({ q, project, onSaved }) {
       <div className={`count-hint ${lc.over ? 'over' : lc.limit ? 'ok' : ''}`}>{lc.count} {lc.unit}{lc.limit ? ` of ${lc.limit}` : ''}{lc.over ? ' · over the limit' : ''}</div>
       {!lockedOut && <Placeholders text={answer} onChange={setAnswer} onLocate={locate} projectId={project?.id} />}
       <div className="row mt-1" style={{ justifyContent: 'flex-end' }}>
-        {!settled && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} disabled={saving} />}
+        {!settled && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} onAssisted={() => setAiAssisted(true)} disabled={saving} />}
         {settled ? (
           <Button variant="secondary" size="sm" onClick={() => save('in-progress')} loading={saving} disabled={lockedOut}>Reopen to edit</Button>
         ) : (
@@ -98,6 +116,7 @@ function TaskCard({ q, project, onSaved }) {
           </>
         )}
       </div>
+      {confirmDialog}
       <ConflictModal
         open={Boolean(conflict)}
         onClose={() => setConflict(null)}

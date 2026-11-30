@@ -4,7 +4,7 @@ import { ArrowLeft, Check, MessageSquarePlus, Paperclip, Pencil, RefreshCw, Undo
 import api, { errorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { Badge, Button, Card, ErrorBlock, Field, Loading, Textarea } from '../components/ui';
+import { Badge, Button, Card, ErrorBlock, Field, Loading, Textarea, useConfirm } from '../components/ui';
 import { ConflictModal, LockedNotice } from '../components/AnswerLock';
 import UpgradeGate from '../components/Upgrade';
 import useQuestionLock from '../lib/useQuestionLock';
@@ -101,6 +101,7 @@ function Section({ q, index, notes, meId, onAddNote, onSaveNote, onChanged }) {
   const [quote, setQuote] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
   const bodyRef = useRef(null);
+  const [confirmTruth, truthDialog] = useConfirm();
 
   // The lock is only claimed once they actually open the answer for editing. Claiming on render
   // would lock every question in the proposal the moment this page loaded.
@@ -123,10 +124,20 @@ function Section({ q, index, notes, meId, onAddNote, onSaveNote, onChanged }) {
   }, []);
 
   const save = async (force = false) => {
+    // The same rule the writers get: a correction to an answer the assistant wrote is still an
+    // answer somebody has to stand behind, and the approver is the last person to read it.
+    const needsTruthCheck = Boolean(q.aiDrafted) && answer.trim() && answer !== (q.attestedAt ? (q.answer || '') : null);
+    if (needsTruthCheck && !(await confirmTruth({
+      title: 'Confirm this answer',
+      message: 'Merge helped write this answer. Did you read it and confirm that all statements in it are true? Check every name, number and date before you confirm.',
+      confirmLabel: 'Yes, I confirm',
+    }))) return;
     setSaving(true);
     try {
       await api.put(`/api/projects/questions/${q.id}`, {
         answer,
+        aiAssisted: Boolean(q.aiDrafted),
+        ...(needsTruthCheck ? { attested: true } : {}),
         ...(force || !lock.base ? {} : { baseUpdatedAt: lock.base }),
       });
       toast.success('Answer saved.');
@@ -145,6 +156,7 @@ function Section({ q, index, notes, meId, onAddNote, onSaveNote, onChanged }) {
 
   return (
     <div className="review-section" id={`q-${q.id}`}>
+      {truthDialog}
       <div className="row-between" style={{ alignItems: 'flex-start', gap: 12 }}>
         <h3 className="grow mb-0">{index + 1}. {q.text}</h3>
         <div className="row tiny muted" style={{ flexShrink: 0, alignItems: 'center' }}>

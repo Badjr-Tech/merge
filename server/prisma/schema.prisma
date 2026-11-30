@@ -33,6 +33,7 @@ model User {
   projectVersions    ProjectVersion[]
   assignedQuestions  Question[]              @relation("AssignedQuestions")
   lockedQuestions    Question[]              @relation("LockedQuestions")
+  attestedAnswers    Question[]              @relation("AttestedAnswers")
   assignedByLogs     QuestionAssignmentLog[] @relation("AssignedByLog")
   assignedToLogs     QuestionAssignmentLog[] @relation("AssignedToLog")
   sentInvitations    Invitation[]            @relation("SentInvitations")
@@ -287,10 +288,20 @@ model Question {
   answer         String?
   limitUnit      String?
   maxLimit       Int?
+  // The assistant wrote or rewrote this answer. The client sets it when a draft lands in the
+  // box, and it travels with the answer because the person saving it has to confirm they read
+  // it and that every statement in it is true: a grant application is signed by the
+  // organization, not by the model that helped write it.
+  aiDrafted      Boolean                 @default(false)
+  // Who gave that confirmation, and when. Cleared whenever the answer text changes, because an
+  // attestation belongs to the words that were attested and nothing later.
+  attestedAt     DateTime?
+  attestedById   String?
   assignedTo     User?                   @relation("AssignedQuestions", fields: [assignedToId], references: [id])
   lockedBy       User?                   @relation("LockedQuestions", fields: [lockedById], references: [id])
   project        Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
   file           File?                   @relation(fields: [fileId], references: [id], onDelete: SetNull)
+  attestedBy     User?                   @relation("AttestedAnswers", fields: [attestedById], references: [id])
   assignmentLogs QuestionAssignmentLog[]
 }
 

@@ -53,7 +53,12 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
   const [conflict, setConflict] = useState(null);
   const lockedOut = Boolean(lock.blockedBy);
 
-  useEffect(() => { setAnswer(q.answer || ''); }, [q.answer]);
+  // Whether the assistant wrote any of what is in the box, and the exact text the person last
+  // confirmed as true. Both come from the server so a draft written yesterday is still a draft
+  // the model wrote when somebody submits it today.
+  const [aiAssisted, setAiAssisted] = useState(Boolean(q.aiDrafted));
+  const [attestedText, setAttestedText] = useState(q.attestedAt ? (q.answer || '') : null);
+  useEffect(() => { setAnswer(q.answer || ''); setAiAssisted(Boolean(q.aiDrafted)); setAttestedText(q.attestedAt ? (q.answer || '') : null); }, [q.answer, q.aiDrafted, q.attestedAt]);
   useEffect(() => { setFileId(q.fileId || ''); }, [q.fileId]);
   useEffect(() => {
     if (!open || !isUpload || !canAnswer || files !== null) return;
@@ -90,13 +95,25 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
   // a save that would bury an answer written while they were typing.
   const saveAnswer = async (status, force = false) => {
     if (status === 'submitted' && !answer.trim()) { toast.error('Write an answer before submitting.'); return; }
+    // An answer the assistant wrote is not stored until the person saving it has read it and
+    // says every statement in it is true. Asked again whenever the wording changes, since the
+    // sentence that needed checking may be the one that moved.
+    const needsTruthCheck = aiAssisted && answer.trim() && answer !== attestedText;
+    if (needsTruthCheck && !(await confirm({
+      title: 'Confirm this answer',
+      message: 'Merge helped write this answer. Did you read it and confirm that all statements in it are true? Check every name, number and date before you confirm.',
+      confirmLabel: 'Yes, I confirm',
+    }))) return;
     setSaving(true);
     try {
       const r = await api.put(`/api/projects/questions/${q.id}`, {
         answer,
         status: writerMode ? (answer.trim() ? 'submitted' : 'pending') : (status || (q.status === 'pending' ? 'in-progress' : q.status)),
+        aiAssisted,
+        ...(needsTruthCheck ? { attested: true } : {}),
         ...(force || !lock.base ? {} : { baseUpdatedAt: lock.base }),
       });
+      if (needsTruthCheck) setAttestedText(answer);
       if (r.data && r.data.updatedAt) lock.setBase(r.data.updatedAt);
       setConflict(null);
       toast.success(writerMode ? 'Saved.' : status === 'submitted' ? 'Answer submitted.' : 'Answer saved.');
@@ -198,8 +215,14 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
           ) : (
             <div className="q-answer">{q.answer || <span className="faint">No answer yet.</span>}</div>
           )}
+          {!isUpload && q.attestedAt && (
+            <div className="tiny faint mt-1">Written with Merge's help. {displayName(q.attestedBy)} confirmed it as accurate on {formatDateTime(q.attestedAt)}.</div>
+          )}
+          {!isUpload && q.aiDrafted && !q.attestedAt && q.answer && (
+            <div className="tiny faint mt-1">Written with Merge's help. Nobody has confirmed it as accurate yet.</div>
+          )}
           <div className="row wrap mt-2" style={{ justifyContent: 'flex-end' }}>
-            {canAnswer && !isUpload && q.status !== 'submitted' && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} disabled={saving} />}
+            {canAnswer && !isUpload && q.status !== 'submitted' && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} onAssisted={() => setAiAssisted(true)} disabled={saving} />}
             {canManage && <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit question</Button>}
             {isAdmin && <Button variant="danger" size="sm" onClick={remove}>Delete</Button>}
             {canAnswer && !isUpload && writerMode && <Button size="sm" onClick={() => saveAnswer()} loading={saving} disabled={lockedOut}>Save</Button>}

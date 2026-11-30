@@ -11,7 +11,10 @@ import { Button } from './ui';
 // sent along and the model rewrites it, so what comes back REPLACES what was in the box rather
 // than piling a second version underneath it. Nothing is saved until the writer saves, so the
 // original is still on the question until they do.
-export default function DraftAnswer({ questionId, currentAnswer, onDraft, disabled }) {
+// `onAssisted` fires the moment the first words arrive, not at the end: a draft stopped halfway
+// is still a draft the model wrote, and the answer it leaves in the box has to be confirmed as
+// read and true before it can be saved.
+export default function DraftAnswer({ questionId, currentAnswer, onDraft, onAssisted, disabled }) {
   const { has } = usePlan();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -54,7 +57,7 @@ export default function DraftAnswer({ questionId, currentAnswer, onDraft, disabl
           const line = frame.split('\n').find(l => l.startsWith('data: '));
           if (!line) continue;
           const data = JSON.parse(line.slice(6));
-          if (ev === 'chunk') { draft += data; onDraft(draft); }
+          if (ev === 'chunk') { if (!draft && onAssisted) onAssisted(); draft += data; onDraft(draft); }
           else if (ev === 'done') cutOff = !!data.truncated;
           else if (ev === 'error') throw new Error(data.msg);
         }
