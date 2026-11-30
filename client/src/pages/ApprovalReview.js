@@ -334,7 +334,28 @@ function InnerApprovalReview() {
         </div>
       )}
 
+      {/* The merged document, first and whole, because it is the thing being approved. Before
+          this the page showed only the answers one by one, so any editing done while merging --
+          a rewritten weak answer, a tightened paragraph -- never reached the approver, who
+          signed off a version of the proposal that was not the one being submitted. */}
+      {project.narrative && project.narrative.content && (
+        <Card pad className="mb-3">
+          <div className="row-between mb-2">
+            <div>
+              <h3 className="mb-0">The proposal</h3>
+              <div className="tiny muted">The merged document, as it would be submitted. Merged {formatDateTime(project.narrative.updatedAt || project.narrative.createdAt)}.</div>
+            </div>
+          </div>
+          <div className="pre-wrap">{project.narrative.content}</div>
+        </Card>
+      )}
+
       <Card pad className="review-doc mb-3">
+        <div className="small muted mb-2">
+          {project.narrative && project.narrative.content
+            ? 'The same proposal question by question. Leave your notes on the answer they belong to.'
+            : 'The answers, question by question. Leave your notes on the answer they belong to.'}
+        </div>
         {questions.length === 0 && <p className="muted mb-0">This proposal has no questions yet.</p>}
         {questions.map((q, i) => <React.Fragment key={q.id}>
           {q.section && (i === 0 || questions[i - 1].section !== q.section) && <div className="q-section-head"><span>{q.section}</span></div>}

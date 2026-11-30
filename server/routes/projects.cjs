@@ -1471,11 +1471,18 @@ router.post('/:id/request-approval', auth, async (req, res) => {
       }
     }
 
-    // Approval covers the answers as submitted; merging is the owner's step afterwards
     const allIn = await prisma.question.count({ where: { projectId: project.id, status: { not: 'submitted' } } });
     const total = await prisma.question.count({ where: { projectId: project.id } });
     if (!total) return res.status(400).json({ msg: 'Add questions and answers before requesting approval.' });
     if (allIn > 0) return res.status(400).json({ msg: `${allIn} answer${allIn === 1 ? ' is' : 's are'} not submitted yet. Approval unlocks once every answer is in.` });
+
+    // What an approver signs off is the merged document, so there has to be one. Approving the
+    // answers one at a time meant the owner could rewrite them while merging afterwards and
+    // submit a proposal the approver had never read.
+    const merged = await prisma.narrative.findUnique({ where: { projectId: project.id }, select: { content: true } });
+    if (!merged || !merged.content.trim()) {
+      return res.status(400).json({ msg: 'Merge the answers into one document first. That document is what your approver reads and signs off.' });
+    }
 
     // Update project status
     await prisma.project.update({

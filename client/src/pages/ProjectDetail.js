@@ -431,7 +431,7 @@ export default function ProjectDetail() {
           {canManage && !project.isCompleted && <Button variant="secondary" onClick={openEdit}>Edit details</Button>}
           {canManage && !project.isCompleted && (writerMode || !has('approvals')) && project.reviewStatus !== 'pending' && <Button variant="accent" disabled={!allSubmitted} title={allSubmitted ? '' : 'Every answer must be submitted first'} onClick={() => { setReviewResult(null); setReviewForm({ reviewerName: project.reviewerName || '', reviewerEmail: project.reviewerEmail || '', message: '' }); setReviewOpen(true); }}>Send for review</Button>}
           {canManage && project.reviewStatus === 'pending' && <Button variant="secondary" onClick={() => act('Review request withdrawn.', () => api.delete(`/api/projects/${id}/review-link`))}>Withdraw review</Button>}
-          {canManage && !project.isCompleted && !writerMode && has('approvals') && project.status !== 'pending_approval' && <Button variant="accent" disabled={!allSubmitted} title={allSubmitted ? '' : 'Every answer must be submitted first'} onClick={() => { setApproverId(approvers[0]?.id || ''); setSecondApproverId(''); setApprovalOpen(true); }}>Request approval</Button>}
+          {canManage && !project.isCompleted && !writerMode && has('approvals') && project.status !== 'pending_approval' && <Button variant="accent" disabled={!allSubmitted || !merged} title={!allSubmitted ? 'Every answer must be submitted first' : !merged ? 'Merge the answers into one document first: that is what your approver reads' : ''} onClick={() => { setApproverId(approvers[0]?.id || ''); setSecondApproverId(''); setApprovalOpen(true); }}>Request approval</Button>}
           {isAdmin && !writerMode && project.status === 'pending_approval' && !project.reviewToken && <Button variant="secondary" onClick={() => act('Approval request withdrawn.', () => api.put(`/api/projects/${id}/rescind-approval`))}>Withdraw request</Button>}
           <Button variant="secondary" onClick={() => setNotesOpen(o => !o)}>{notesOpen ? 'Hide notes' : 'Notes'}</Button>
           {canManage && !project.isCompleted && <Button variant="secondary" onClick={() => act('Project marked complete.', () => api.put(`/api/projects/${id}`, { isCompleted: true }), { title: 'Mark as completed', message: 'Completed projects move to Past proposals and become read-only for answers.', confirmLabel: 'Mark complete' })}>Mark complete</Button>}
@@ -443,7 +443,15 @@ export default function ProjectDetail() {
       </div>
 
       {allSubmitted && !writerMode && project.status !== 'pending_approval' && !approved && !project.isCompleted && (
-        <div className="callout callout-green mb-3"><strong>All answers are in.</strong> {canManage ? 'Request approval when you are ready.' : 'The owner can now request approval.'}</div>
+        <div className="callout callout-green mb-3 row-between">
+          <span>
+            <strong>All answers are in.</strong>{' '}
+            {merged
+              ? (canManage ? 'Request approval when you are ready.' : 'The owner can now request approval.')
+              : 'Merge them into one document next. That merged document is what your approver reads and signs off, so it has to exist before this can go for approval.'}
+          </span>
+          {!merged && canMerge && <Button size="sm" onClick={merge} loading={busy}>Merge answers</Button>}
+        </div>
       )}
       {approved && !merged && !project.isCompleted && (
         <div className="callout callout-green mb-3 row-between"><span><strong>Approved.</strong> {canMerge ? 'Merge the answers into one narrative, make final edits, and download.' : 'The project owner will merge and finalize.'}</span>{canMerge && <Button size="sm" onClick={merge} loading={busy}>Merge answers</Button>}</div>
