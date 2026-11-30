@@ -15,7 +15,7 @@ export default function NewProject() {
   const { plan } = usePlan();
   const writerMode = plan?.kind === 'writer';
   const [users, setUsers] = useState([]);
-  const [form, setForm] = useState({ name: '', description: '', deadlineDate: '', themeAngle: '', possiblePartnership: '', kickoffAt: '', kickoffNote: '' });
+  const [form, setForm] = useState({ kind: 'grant', name: '', description: '', deadlineDate: '', themeAngle: '', possiblePartnership: '', kickoffAt: '', kickoffNote: '' });
   const [questions, setQuestions] = useState([blankQ()]);
   const [bulk, setBulk] = useState('');
   const [showBulk, setShowBulk] = useState(false);
@@ -24,6 +24,10 @@ export default function NewProject() {
 
   useEffect(() => { api.get('/api/users').then(r => setUsers(r.data)).catch(() => {}); }, []);
 
+  // An RFP goes to a selection committee rather than a program officer, which changes what the
+  // finished document has to look like. Everything in between -- questions, assignment, limits,
+  // approvals -- works the same either way, so this only moves labels and the export format.
+  const isRfp = form.kind === 'rfp';
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
   const setQ = (i, k, v) => setQuestions(qs => qs.map((q, idx) => idx === i ? { ...q, [k]: v } : q));
 
@@ -41,7 +45,7 @@ export default function NewProject() {
     e.preventDefault();
     setError('');
     if (!form.themeAngle.trim()) {
-      setError('Write your angle for this grant before creating it. Every answer Merge drafts follows it.');
+      setError(`Write your angle for this ${isRfp ? 'proposal' : 'grant'} before creating it. Every answer Merge drafts follows it.`);
       const el = document.getElementById('theme');
       if (el) { el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
       return;
@@ -50,6 +54,7 @@ export default function NewProject() {
     setSaving(true);
     try {
       const res = await api.post('/api/projects', {
+        kind: form.kind,
         name: form.name,
         description: form.description,
         deadlineDate: form.deadlineDate || null,
@@ -77,18 +82,24 @@ export default function NewProject() {
 
   return (
     <div className="content-full">
-      <PageHeader title="New project" subtitle="One project per grant application. Add the questions the funder asks and assign them to your team." />
+      <PageHeader title="New project" subtitle={isRfp ? 'One project per solicitation. Add the questions the RFP asks and assign them to your team.' : 'One project per grant application. Add the questions the funder asks and assign them to your team.'} />
       <form onSubmit={submit} noValidate>
         {error && <div className="form-error">{error}</div>}
         <Card pad className="mb-3">
-          <h3>Grant details</h3>
-          <Field label="Project name" htmlFor="name"><Input id="name" value={form.name} onChange={set('name')} placeholder="e.g. Community Health Innovation Fund 2026" required autoFocus /></Field>
-          <Field label="Description" htmlFor="desc" hint="What the grant funds and why you're applying."><Textarea id="desc" value={form.description} onChange={set('description')} rows={3} /></Field>
+          <h3>{isRfp ? 'Proposal details' : 'Grant details'}</h3>
+          <Field label="What are you responding to?" htmlFor="kind" hint={isRfp ? 'An RFP response downloads as a presentable document: a cover page, a contents page, and numbered sections, which is what a selection committee expects.' : 'A grant downloads as the plain document a program officer expects. You can change this later.'}>
+            <Select id="kind" value={form.kind} onChange={set('kind')}>
+              <option value="grant">A grant application</option>
+              <option value="rfp">An RFP or solicitation</option>
+            </Select>
+          </Field>
+          <Field label="Project name" htmlFor="name"><Input id="name" value={form.name} onChange={set('name')} placeholder={isRfp ? 'e.g. Citywide Lease-Up Marketing Services, RFP 2026-114' : 'e.g. Community Health Innovation Fund 2026'} required autoFocus /></Field>
+          <Field label="Description" htmlFor="desc" hint={isRfp ? 'What the solicitation asks for. This prints under the title on the cover page.' : "What the grant funds and why you're applying."}><Textarea id="desc" value={form.description} onChange={set('description')} rows={3} /></Field>
           <div className="grid-2">
             <Field label="Due date" htmlFor="due"><Input id="due" type="date" value={form.deadlineDate} onChange={set('deadlineDate')} /></Field>
             <Field label="Possible partnership" htmlFor="partner"><Input id="partner" value={form.possiblePartnership} onChange={set('possiblePartnership')} placeholder="Optional" /></Field>
           </div>
-          <Field label="Your angle for this grant" htmlFor="theme" hint="Required, and the most useful box on this page. What is this proposal arguing? Themes, the story you want told, what this funder cares about. Every answer Merge drafts for this grant follows it, so the application reads as one argument instead of a set of separate replies.">
+          <Field label={isRfp ? 'Your angle for this proposal' : 'Your angle for this grant'} htmlFor="theme" hint="Required, and the most useful box on this page. What is this proposal arguing? Themes, the story you want told, what this funder cares about. Every answer Merge drafts for this grant follows it, so the application reads as one argument instead of a set of separate replies.">
             <Textarea id="theme" rows={6} required value={form.themeAngle} onChange={set('themeAngle')} placeholder="e.g. This is about keeping the after-school programme open through the move. The funder gives to capacity, not programmes, so lead with the staffing we already have and the six sites we run, and treat the move as the reason the capacity matters." />
           </Field>
         </Card>
@@ -116,7 +127,7 @@ export default function NewProject() {
           <div className="card-body">
             {showBulk && (
               <div className="callout mb-3">
-                <Field label="Paste the funder's question list" hint="Section headers, numbering, and limits like “(500 words)” are picked up automatically.">
+                <Field label={isRfp ? "Paste the RFP's question list" : "Paste the funder's question list"} hint="Section headers, numbering, and limits like “(500 words)” are picked up automatically.">
                   <Textarea value={bulk} onChange={e => setBulk(e.target.value)} rows={8} placeholder={'Section 1 — Organizational Overview\n1. Describe your organization. (300 words)\n2. What is the total project budget?\n\nSection 2 — Statement of Need\n3. Describe the community you serve. (500 words)'} />
                 </Field>
                 <Button size="sm" onClick={addFromBulk}>Add these questions</Button>

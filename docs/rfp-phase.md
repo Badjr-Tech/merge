@@ -1,6 +1,14 @@
 # RFP phase — spec
 
-Status: **planned, not built.** Written 2026-10-02.
+Status: **partly built.** Written 2026-10-02, updated 2026-11-30.
+
+Built so far: `Project.kind` (§1) and the presentable RFP document (§7) -- cover page, contents
+page with real page numbers, numbered sections, each section starting a fresh page, and a running
+head and page number on every body page, in both PDF and Word. Grants export exactly as before.
+
+Not built: addenda (§3a), references (§2), pricing (§3), the `reference` and `pricing` question
+types (§4), and the plan gating (§6). The build order below still holds for what is left, with
+§7 already done because the document is the part you can see.
 
 Merge today is built around a grant application: a funder asks questions, people answer them,
 an approver signs off, the owner merges everything into one plain narrative and downloads it.
@@ -250,13 +258,17 @@ Add both to `FEATURE_LABELS`, gate the routes with `requireFeature`, and gate th
 
 ## 7. Build order
 
-1. `Project.kind`, plus the label swaps. Small, unblocks the rest.
+1. ~~`Project.kind`, plus the label swaps.~~ **Done.** The labels swap on the New project page and
+   the project page; the sweeping rename of "funder" to "issuer" everywhere was deliberately not
+   done, since it touches copy on a dozen pages for little gain.
 2. Addenda by upload, including the deadline move and the notification email.
 3. References: model, routes, `/app/references`, `type: "reference"`, merge + export, parser.
 4. Pricing: models, routes, `/app/pricing`, `type: "pricing"`, merge + export, parser.
 5. Plan gating and the upgrade copy for references and pricing.
 6. Addenda by email, then AI extraction of dates and new questions.
-7. Branded proposal document for `kind: "rfp"` — cover page, numbering, issuer ordering.
+7. ~~Branded proposal document for `kind: "rfp"` — cover page, numbering, issuer ordering.~~
+   **Done, out of order**, because it is the part of this phase you can actually look at. Issuer
+   ordering is whatever order the questions are in, which is what the merge already uses.
 
 Steps 3 and 4 each stand on their own and are useful on grants too (grants ask for references
 more than people expect, and every grant has a budget narrative).

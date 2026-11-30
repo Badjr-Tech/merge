@@ -108,6 +108,10 @@ model Project {
   id               String            @id @default(cuid())
   name             String
   description      String?
+  // grant: a funder's application, which is what Merge was built for and stays the default.
+  // rfp: a response to a solicitation, read by a selection committee rather than a program
+  // officer, so it exports as a presentable document with a cover page and numbered sections.
+  kind             String            @default("grant")
   createdAt        DateTime          @default(now())
   ownerId          String
   details          Json?

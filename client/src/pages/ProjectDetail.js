@@ -320,7 +320,7 @@ export default function ProjectDetail() {
 
   const openEdit = () => {
     setAngleErr('');
-    setEdit({ name: project.name, description: project.description || '', deadlineDate: project.deadlineDate ? project.deadlineDate.slice(0, 10) : '', themeAngle: project.details?.themeAngle || '', possiblePartnership: project.details?.possiblePartnership || '' });
+    setEdit({ kind: project.kind || 'grant', name: project.name, description: project.description || '', deadlineDate: project.deadlineDate ? project.deadlineDate.slice(0, 10) : '', themeAngle: project.details?.themeAngle || '', possiblePartnership: project.details?.possiblePartnership || '' });
     setEditOpen(true);
   };
   const saveEdit = async () => {
@@ -333,7 +333,7 @@ export default function ProjectDetail() {
     setAngleErr('');
     setBusy(true);
     try {
-      await api.put(`/api/projects/${id}`, { name: edit.name, description: edit.description, deadlineDate: edit.deadlineDate || null, details: { ...(project.details || {}), themeAngle: edit.themeAngle, possiblePartnership: edit.possiblePartnership } });
+      await api.put(`/api/projects/${id}`, { kind: edit.kind, name: edit.name, description: edit.description, deadlineDate: edit.deadlineDate || null, details: { ...(project.details || {}), themeAngle: edit.themeAngle, possiblePartnership: edit.possiblePartnership } });
       toast.success('Project updated.'); setEditOpen(false); load();
     } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
   };
@@ -421,7 +421,7 @@ export default function ProjectDetail() {
       <div className="mb-2"><Link to="/app/projects" className="small">← All projects</Link></div>
       <div className="page-header">
         <div className="grow">
-          <div className="row wrap"><h1 className="mb-0">{project.name}</h1><Badge tone={st.tone}>{st.label}</Badge>{due && !project.isCompleted && <Badge tone={due.tone}>{due.text}</Badge>}{project.isArchived && <Badge tone="gray">Archived</Badge>}</div>
+          <div className="row wrap"><h1 className="mb-0">{project.name}</h1>{project.kind === 'rfp' && <Badge tone="navy">RFP</Badge>}<Badge tone={st.tone}>{st.label}</Badge>{due && !project.isCompleted && <Badge tone={due.tone}>{due.text}</Badge>}{project.isArchived && <Badge tone="gray">Archived</Badge>}</div>
           <p>Owned by {displayName(project.owner)}{project.deadlineDate && ` · Due ${formatDate(project.deadlineDate)}`} · Created {formatDate(project.createdAt)}{project.deadlineDate && <> · <a href={googleCalendarUrl(project)} target="_blank" rel="noopener noreferrer">Add due date to Google Calendar</a></>}</p>
         </div>
         <div className="row wrap">
@@ -501,7 +501,7 @@ export default function ProjectDetail() {
           <div className="card-header">
             <div><h3>Merged narrative</h3><div className="tiny muted">{project.narrative ? `Merged ${formatDateTime(project.narrative.updatedAt || project.narrative.createdAt)}. Only the owner or an admin edits from here.` : 'Every answer, in question order, as one document.'}</div></div>
             <div className="row wrap">
-              {prog.total > 0 && <Button variant="secondary" size="sm" onClick={() => exportDoc('pdf')}>Download PDF</Button>}
+              {prog.total > 0 && <Button variant="secondary" size="sm" onClick={() => exportDoc('pdf')}>{project.kind === 'rfp' ? 'Download proposal PDF' : 'Download PDF'}</Button>}
               {prog.total > 0 && <Button variant="secondary" size="sm" onClick={() => exportDoc('docx')}>Download Word</Button>}
               {project.narrative && <CopyButton text={project.narrative.content} label="Copy text" />}
               {canMerge && <Button size="sm" onClick={merge} loading={busy} disabled={prog.total === 0 || !allSubmitted} title={allSubmitted ? '' : 'Every answer must be submitted first'}>{project.narrative ? 'Re-merge' : 'Merge answers'}</Button>}
@@ -587,6 +587,12 @@ export default function ProjectDetail() {
       )}
 
       <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit project details" footer={<><Button variant="secondary" onClick={() => setEditOpen(false)}>Cancel</Button><Button onClick={saveEdit} loading={busy}>Save changes</Button></>}>
+        <Field label="What are you responding to?" hint={edit.kind === 'rfp' ? 'Downloads as a presentable document: cover page, contents page, numbered sections.' : 'Downloads as the plain document a program officer expects.'}>
+          <Select value={edit.kind || 'grant'} onChange={e => setEdit({ ...edit, kind: e.target.value })}>
+            <option value="grant">A grant application</option>
+            <option value="rfp">An RFP or solicitation</option>
+          </Select>
+        </Field>
         <Field label="Project name"><Input value={edit.name || ''} onChange={e => setEdit({ ...edit, name: e.target.value })} /></Field>
         <Field label="Description"><Textarea rows={3} value={edit.description || ''} onChange={e => setEdit({ ...edit, description: e.target.value })} /></Field>
         <div className="grid-2">

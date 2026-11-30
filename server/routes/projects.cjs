@@ -259,7 +259,7 @@ async function notifyNarrativeReady(projectId, byUserId) {
 // @route   POST api/projects
 // @desc    Create a project with optional questions (admin or editor)
 router.post('/', auth, async (req, res) => {
-  const { name, description, deadlineDate, details, questions } = req.body;
+  const { name, description, deadlineDate, details, questions, kind } = req.body;
   if (!name || !name.trim()) return res.status(400).json({ msg: 'Project name is required.' });
   // The angle is what every drafted answer for this grant follows. A project created without one
   // produces a set of unrelated replies, which is the problem this field exists to solve, so it
@@ -282,6 +282,8 @@ router.post('/', auth, async (req, res) => {
       data: {
         name: name.trim(),
         description: description || null,
+        // Anything other than the two known kinds is a grant: the default is the safe one.
+        kind: kind === 'rfp' ? 'rfp' : 'grant',
         deadlineDate: deadlineDate ? new Date(deadlineDate) : null,
         details: details || undefined,
         ownerId: req.user.id,
@@ -1139,7 +1141,7 @@ router.get('/:id', auth, async (req, res) => {
 // @desc    Update a project
 // @access  Private (owner only)
 router.put('/:id', auth, async (req, res) => {
-  const { name, description, details, isCompleted } = req.body; // Add isCompleted
+  const { name, description, details, isCompleted, kind } = req.body; // Add isCompleted
 
   // Only guard an edit that actually touches the angle. Calls that send no details at all
   // (archive, mark complete) must keep working, including on projects created before the
@@ -1183,6 +1185,9 @@ router.put('/:id', auth, async (req, res) => {
       where: { id: req.params.id },
       data: {
         name: name || project.name,
+        // Switchable after the fact: people find out a grant is really an RFP, and the kind
+        // only decides labels and how the document is built, so changing it costs nothing.
+        kind: kind === 'rfp' || kind === 'grant' ? kind : project.kind,
         details: details || project.details,
         description: description !== undefined ? description : project.description,
         deadlineDate: req.body.deadlineDate !== undefined ? (req.body.deadlineDate ? new Date(req.body.deadlineDate) : null) : project.deadlineDate,
