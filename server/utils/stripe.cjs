@@ -20,7 +20,8 @@ const PRICE_EXTRA_REVIEW = process.env.STRIPE_PRICE_EXTRA_REVIEW || null;
 // price in Stripe and put the id in the env var; null means the add-on cannot be bought, which
 // is also how one stays unsellable while it is still being built.
 const PRICE_BY_ADDON = {
-  rfp: process.env.STRIPE_PRICE_RFP || null,
+  // Created 2026-11-30: Merge - RFP responses (add-on), $19.99 a month per workspace.
+  rfp: process.env.STRIPE_PRICE_RFP || 'price_1UhbHmJQCQqMQG9fL5aWnh8G',
 };
 
 const PLAN_BY_PRICE = Object.fromEntries(Object.entries(PRICE_BY_PLAN).map(([k, v]) => [v, k]));

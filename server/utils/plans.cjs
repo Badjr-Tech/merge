@@ -26,7 +26,7 @@ const ADDONS = {
     key: 'rfp',
     name: 'RFP responses',
     blurb: 'Respond to solicitations as well as grants. RFPs keep their own list, and download as a presentable proposal with a cover page, a contents page and numbered sections.',
-    price: 9.99,
+    price: 19.99,
     per: 'workspace',
     interval: 'month',
     features: ['rfp'],
