@@ -108,6 +108,9 @@ export default function MyTasks() {
   const { user } = useAuth();
   const [groups, setGroups] = useState(null);
   const [error, setError] = useState('');
+  // Per project, whether the answers already submitted are showing. Closed by default: a
+  // submitted answer is not a task, and leaving it on the list made a finished page look unfinished.
+  const [showDone, setShowDone] = useState({});
 
   const load = () => {
     setError('');
@@ -115,8 +118,14 @@ export default function MyTasks() {
   };
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const visible = (groups || []).map(p => ({ ...p, mine: (p.questions || []).filter(q => q.assignedToId === user.id) })).filter(p => p.mine.length);
-  const open = visible.reduce((n, p) => n + p.mine.filter(q => q.status !== 'submitted').length, 0);
+  // Submitting an answer takes the question off this page, and a project with nothing left to
+  // answer goes with it. The submitted ones stay reachable behind the toggle below, so reopening
+  // one is still possible without hunting for it in the project workspace.
+  const visible = (groups || []).map(p => {
+    const mine = (p.questions || []).filter(q => q.assignedToId === user.id);
+    return { ...p, mine, open: mine.filter(q => q.status !== 'submitted'), done: mine.filter(q => q.status === 'submitted') };
+  }).filter(p => p.open.length);
+  const open = visible.reduce((n, p) => n + p.open.length, 0);
 
   return (
     <div>
@@ -124,14 +133,14 @@ export default function MyTasks() {
       {error && <ErrorBlock message={error} retry={load} />}
       {!groups && !error && <Loading />}
       {groups && visible.length === 0 && (
-        <Card><EmptyState icon="✎" title="No questions assigned to you">When a project owner assigns you a question, it shows up here with its word limit and a place to write.</EmptyState></Card>
+        <Card><EmptyState icon="✎" title="Nothing waiting on you">When a project owner assigns you a question it shows up here, with its word limit and a place to write. Answers you have submitted leave this page.</EmptyState></Card>
       )}
       {visible.map(p => {
         const due = dueLabel(p.deadlineDate);
         return (
           <Card key={p.id} className="mb-3">
             <div className="card-header">
-              <div><h3><Link to={`/app/projects/${p.id}`} style={{ color: 'var(--navy)' }}>{p.name}</Link></h3><div className="tiny muted">{p.mine.filter(q => q.status === 'submitted').length}/{p.mine.length} of your questions submitted</div></div>
+              <div><h3><Link to={`/app/projects/${p.id}`} style={{ color: 'var(--navy)' }}>{p.name}</Link></h3><div className="tiny muted">{p.open.length} of your {p.mine.length} question{p.mine.length === 1 ? '' : 's'} left to answer</div></div>
               {due && <Badge tone={due.tone}>{due.text}</Badge>}
             </div>
             <div className="card-body">
@@ -148,7 +157,15 @@ export default function MyTasks() {
                   </div>
                 </div>
               )}
-              {p.mine.map(q => <TaskCard key={q.id} q={q} project={p} onSaved={load} />)}
+              {p.open.map(q => <TaskCard key={q.id} q={q} project={p} onSaved={load} />)}
+              {p.done.length > 0 && (
+                <div className="mt-2">
+                  <button type="button" className="link-button small" onClick={() => setShowDone(s => ({ ...s, [p.id]: !s[p.id] }))}>
+                    {showDone[p.id] ? 'Hide' : 'Show'} {p.done.length} answer{p.done.length === 1 ? '' : 's'} you have submitted
+                  </button>
+                  {showDone[p.id] && <div className="mt-2">{p.done.map(q => <TaskCard key={q.id} q={q} project={p} onSaved={load} />)}</div>}
+                </div>
+              )}
             </div>
           </Card>
         );
