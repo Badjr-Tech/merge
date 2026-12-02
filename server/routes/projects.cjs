@@ -1008,7 +1008,7 @@ router.get('/dashboard/summary', auth, async (req, res) => {
   try {
     if (!req.user.companyId) return res.status(400).json({ msg: 'You are not attached to a workspace.' });
     const companyId = req.user.companyId;
-    const [active, pendingApproval, myOpenQuestions, upcoming, recent] = await Promise.all([
+    const [active, pendingApproval, myOpenQuestions, upcoming, recent, company, projectCount, answeredCount, peopleCount, fileCount] = await Promise.all([
       prisma.project.count({ where: { companyId, isArchived: false, isCompleted: false } }),
       prisma.project.count({ where: { companyId, isArchived: false, status: 'pending_approval' } }),
       prisma.question.count({ where: { assignedToId: req.user.id, status: { not: 'submitted' }, project: { companyId, isArchived: false, isCompleted: false } } }),
@@ -1022,12 +1022,32 @@ router.get('/dashboard/summary', auth, async (req, res) => {
         orderBy: { createdAt: 'desc' }, take: 5,
         select: { id: true, name: true, createdAt: true, status: true, isCompleted: true, owner: { select: { name: true, username: true } }, questions: { select: { status: true } } },
       }),
+      // Setting-up state. A new workspace is told what to do next from its own real progress
+      // rather than from a date or a dismissed banner, so the list is honest about where they
+      // actually are and disappears on its own once they are properly started.
+      prisma.company.findUnique({ where: { id: companyId }, select: { profile: true, kind: true } }),
+      prisma.project.count({ where: { companyId } }),
+      prisma.question.count({ where: { project: { companyId }, answer: { not: null } } }),
+      prisma.user.count({ where: { companyId, isApproved: true } }),
+      prisma.file.count({ where: { companyId } }),
     ]);
+    const profile = (company && company.profile) || {};
+    // The profile counts as done when Merge has something to write from: the mission, or the
+    // pasted background it can read one out of. A website on its own is not enough to write with.
+    const setup = {
+      kind: (company && company.kind) === 'writer' ? 'writer' : 'team',
+      profile: Boolean(String(profile.mission || '').trim() || String(profile.background || '').trim()),
+      project: projectCount > 0,
+      answer: answeredCount > 0,
+      team: peopleCount > 1,
+      file: fileCount > 0,
+    };
+    setup.done = setup.profile && setup.project && setup.answer && (setup.kind === 'writer' ? setup.file : setup.team);
     let awaitingMyApproval = 0;
     if (req.user.role === 'approver') {
       awaitingMyApproval = await prisma.approvalRequest.count({ where: { approverId: req.user.id, status: 'pending' } });
     }
-    res.json({ active, pendingApproval, myOpenQuestions, awaitingMyApproval, upcoming, recent });
+    res.json({ active, pendingApproval, myOpenQuestions, awaitingMyApproval, upcoming, recent, setup });
   } catch (err) {
     console.error(err.message);
     res.status(500).send('Server Error');

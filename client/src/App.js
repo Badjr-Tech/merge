@@ -56,10 +56,20 @@ function RequireAdmin({ children }) {
   return isAdmin ? children : <Navigate to="/app" replace />;
 }
 
-function PublicOnly({ children }) {
+// Signed-in people do not belong on the login or signup pages. `to` says where someone goes
+// when they sign in or sign up WHILE on this page -- a new account lands on the welcome screen,
+// not on an empty dashboard. Someone who merely arrives here already signed in still goes to the
+// app, since that is what they asked for by typing the address.
+//
+// This has to be decided here. The page's own navigate() cannot win: the moment signing up flips
+// isAuthenticated, this parent re-renders and redirects, and whatever the child asked for is
+// replaced before it is ever shown.
+function PublicOnly({ children, to }) {
   const { isAuthenticated, ready } = useAuth();
+  const startedSignedOut = React.useRef(null);
+  if (ready && startedSignedOut.current === null) startedSignedOut.current = !isAuthenticated;
   if (!ready) return <Loading />;
-  return isAuthenticated ? <Navigate to="/app" replace /> : children;
+  return isAuthenticated ? <Navigate to={startedSignedOut.current && to ? to : '/app'} replace /> : children;
 }
 
 // Keyed on the pathname so a crash clears itself when you navigate somewhere else.
@@ -91,7 +101,7 @@ export default function App() {
               <Route path="/faq" element={<FAQ />} />
             </Route>
             <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-            <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
+            <Route path="/signup" element={<PublicOnly to="/app/welcome"><Signup /></PublicOnly>} />
             <Route path="/register" element={<Navigate to="/signup" replace />} />
             <Route path="/invite/:token" element={<AcceptInvite />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />

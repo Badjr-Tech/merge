@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
 import { Badge, Button, Card, EmptyState, ErrorBlock, Loading, PageHeader, Progress } from '../components/ui';
 import { displayName, dueLabel, projectStatus, projectProgress, formatDate } from '../lib/format';
+import SetupChecklist from '../components/SetupChecklist';
 
 export default function Dashboard() {
   const { user, isAdmin, isApprover, canEdit } = useAuth();
@@ -32,7 +33,7 @@ export default function Dashboard() {
 
       {params.get('welcome') && (
         <div className="callout callout-green mb-3">
-          <strong>Your workspace is ready.</strong> Start by creating a project from a grant application, then invite teammates from the <Link to="/app/team">Team</Link> page.
+          <strong>Your workspace is ready.</strong> The list below is the whole setup, in order.
         </div>
       )}
 
@@ -41,6 +42,8 @@ export default function Dashboard() {
 
       {data && (
         <>
+          {isAdmin && <SetupChecklist setup={data.setup} />}
+
           <div className="grid-4 mb-3">
             <Card className="stat"><div className="stat-label">Active projects</div><div className="stat-value">{data.active}</div></Card>
             <Card className="stat"><div className="stat-label">{writerMode ? 'Unanswered questions' : 'My open questions'}</div><div className="stat-value">{data.myOpenQuestions}</div>{!writerMode && <div className="stat-sub"><Link to="/app/tasks">Go to my tasks</Link></div>}</Card>
@@ -96,16 +99,7 @@ export default function Dashboard() {
             </Card>
           </div>
 
-          {isAdmin && data.active === 0 && (
-            <Card pad className="mt-3">
-              <h3>Getting started</h3>
-              <ol style={{ margin: '8px 0 0', paddingLeft: 20 }} className="stack">
-                <li><Link to="/app/projects/new">Create a project</Link> and paste in the funder's questions.</li>
-                {writerMode ? <li>Fill in your <Link to="/app/settings">organization profile</Link> so suggestions use your real details.</li> : <li><Link to="/app/team">Invite teammates</Link> and assign each question to someone.</li>}
-                <li>Track progress here, then request approval and merge the narrative.</li>
-              </ol>
-            </Card>
-          )}
+
         </>
       )}
     </div>

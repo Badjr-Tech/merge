@@ -98,20 +98,54 @@ export function NotFoundPublic() {
 
 export function Welcome() {
   useSeo({ title: 'Welcome to Merge', noindex: true });
+  // The first screen after signup. It is deliberately about one thing -- the organization
+  // profile -- because that is the step that decides whether everything Merge writes afterwards
+  // sounds like this organization or like nobody, and it is the step people skip. The rest of
+  // the setup waits for them on the Home page, measured from what they have actually done.
   return (
-    <div className="legal" style={{ textAlign: 'center', padding: '60px 20px' }}>
+    <div className="legal" style={{ maxWidth: 680, padding: '56px 20px' }}>
       <div className="badge badge-green mb-2">Workspace created</div>
-      <h1>You're in. Here's how to get the most out of your trial.</h1>
-      <ol className="welcome-steps">
-        <li><strong>Create your first project.</strong> Paste the funder's questions and set their limits.</li>
-        <li><strong>Fill in your organization profile.</strong> Ask Merge writes in your voice once it knows your mission, programs, and impact.</li>
-        <li><strong>Add a past proposal.</strong> The answer bank starts suggesting reusable answers right away.</li>
-      </ol>
-      <div className="row" style={{ justifyContent: 'center', marginTop: 24 }}>
-        <Link to="/app/projects/new" className="btn btn-primary btn-lg">Create a project</Link>
-        <Link to="/app/settings" className="btn btn-secondary btn-lg">Set up profile</Link>
+      <h1>You're in. Start here.</h1>
+      <p className="lead">
+        Merge writes with your words, not generic nonprofit language. For that it needs to know who you
+        are. This is the one setup step worth doing before anything else, and you only do it once.
+      </p>
+
+      <h3 className="mt-3">Your organization profile</h3>
+      <p>
+        Paste your website address at the top of the Organization page and Merge reads the site to draft
+        your mission, your programs, who you serve, and your impact. Then you correct it. It will get
+        some of it wrong, and the fixing is the point: what you leave there is what every answer gets
+        written from.
+      </p>
+      <p>Worth filling in properly while you are there:</p>
+      <ul className="stack">
+        <li><strong>Mission and values</strong> &mdash; what you exist to do, and the thinking behind how you do it.</li>
+        <li><strong>Programs and who you serve</strong> &mdash; in the words you would use out loud, not grant language.</li>
+        <li><strong>Impact and history</strong> &mdash; milestones, years running, results. Only things you can back up.</li>
+        <li><strong>Key facts</strong> &mdash; people served last year, annual budget, year founded, staff count. These are the numbers funders ask for over and over, and Merge will have them ready.</li>
+        <li><strong>Background</strong> &mdash; paste in an annual report or your boilerplate. Nothing is too long.</li>
+      </ul>
+      <p className="small muted">
+        Anything you are unsure of, leave blank. A blank field is better than a wrong one, because Merge
+        will write from whatever is there.
+      </p>
+
+      <div className="row" style={{ marginTop: 24 }}>
+        <Link to="/app/organization" className="btn btn-primary btn-lg">Fill in my profile</Link>
+        <Link to="/app?welcome=1" className="btn btn-secondary btn-lg">Skip for now</Link>
       </div>
-      <p className="tiny muted mt-3">We sent a welcome email with these steps. You can find this checklist any time on your Home page.</p>
+
+      <h3 className="mt-4">Then, in order</h3>
+      <ol className="welcome-steps">
+        <li><strong>Create your first project.</strong> Paste the funder's whole question list in at once. Merge splits it into separate questions and picks up the word limits as it goes.</li>
+        <li><strong>Write your first answer.</strong> The limit is counted as you type, and Ask Merge will draft one from your profile if you would rather not start from a blank box.</li>
+        <li><strong>Bring in your people or your documents.</strong> Invite the team and assign questions, or load the file cabinet with your 501(c)(3) letter, budgets and past applications.</li>
+      </ol>
+      <p className="tiny muted mt-3">
+        This same list is on your Home page and ticks itself off as you go, so you can close this and
+        pick it up there. We also emailed you a copy.
+      </p>
     </div>
   );
 }
