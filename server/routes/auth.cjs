@@ -8,7 +8,7 @@ const auth = require('../middleware/auth');
 const { sendEmail, emailConfigured, appUrl, layout, button } = require('../utils/email.cjs');
 const { planFor, TRIAL_DAYS, TRIAL_PLAN_BY_KIND, PLANS } = require('../utils/plans.cjs');
 const { rateLimit, honeypot } = require('../middleware/antispam.cjs');
-const { findPromo, promoGrant } = require('../utils/promos.cjs');
+const { findPromo, promoStatus, promoGrant } = require('../utils/promos.cjs');
 
 const TOKEN_TTL = '7d';
 const INVITE_TTL_DAYS = 7;
@@ -77,8 +77,9 @@ router.post('/signup', rateLimit({ max: 5 }), honeypot, async (req, res) => {
   // person in front of us is trying to sign up and a dead code is no reason to stop them.
   const trialPlan = TRIAL_PLAN_BY_KIND[kind];
   const promoFound = findPromo(req.body.ref);
-  const promo = promoFound && !promoFound.expired ? promoFound : null;
-  const freeDays = promo ? promo.months * 30 : TRIAL_DAYS;
+  // Whether it is still live is settled inside the transaction below, where the redemption count
+  // is read in the same breath as the write that adds to it.
+  let promo = null;
 
   if (!companyName || !companyName.trim()) return res.status(400).json({ msg: 'Workspace name is required.' });
   if (!name || !name.trim()) return res.status(400).json({ msg: 'Your name is required.' });
@@ -94,6 +95,10 @@ router.post('/signup', rateLimit({ max: 5 }), honeypot, async (req, res) => {
     const username = await uniqueUsername(email.split('@')[0]);
 
     const user = await prisma.$transaction(async (tx) => {
+      if (promoFound) {
+        const status = await promoStatus(promoFound.code, tx);
+        promo = status && status.usable ? status : null;
+      }
       const company = await tx.company.create({
         data: promo
           ? { name: companyName.trim(), kind, ...promoGrant(promo, kind, trialPlan) }
@@ -115,6 +120,7 @@ router.post('/signup', rateLimit({ max: 5 }), honeypot, async (req, res) => {
       return created;
     });
 
+    const freeDays = promo ? promo.months * 30 : TRIAL_DAYS;
     const planName = PLANS[trialPlan].name;
     sendEmail({
       to: email,

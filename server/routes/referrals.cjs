@@ -3,7 +3,7 @@ const router = express.Router();
 const auth = require('../middleware/auth');
 const prisma = require('../utils/prisma.cjs');
 const { planFor, TRIAL_DAYS } = require('../utils/plans.cjs');
-const { findPromo } = require('../utils/promos.cjs');
+const { promoStatus } = require('../utils/promos.cjs');
 const { appUrl } = require('../utils/email.cjs');
 
 // Referral program lives on the top two tiers of each track.
@@ -53,12 +53,13 @@ router.get('/mine', auth, async (req, res) => {
 // by a workspace's generated referral code.
 router.get('/check/:code', async (req, res) => {
   try {
-    const promo = findPromo(req.params.code);
+    const promo = await promoStatus(req.params.code);
     if (promo) {
-      // An expired code is not a typo, and saying "not valid" to someone reading it off a flyer
-      // sends them hunting for a mistake they did not make. Say it has ended.
+      // A code that has ended or run out is not a typo, and saying "not valid" to someone reading
+      // it off a flyer sends them hunting for a mistake they did not make. Say what happened.
       if (promo.expired) return res.status(410).json({ msg: `${promo.code} has expired. Signing up still gets you a free ${TRIAL_DAYS}-day trial.` });
-      return res.json({ valid: true, promo: true, from: promo.partner, discount: promo.offer });
+      if (promo.full) return res.status(410).json({ msg: `${promo.code} has been fully claimed. Signing up still gets you a free ${TRIAL_DAYS}-day trial.` });
+      return res.json({ valid: true, promo: true, from: promo.partner, discount: promo.offer, left: promo.left });
     }
     const c = await prisma.company.findUnique({ where: { referralCode: String(req.params.code).toUpperCase() }, select: { name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true } });
     if (!c || !eligible(c)) return res.status(404).json({ msg: 'That referral code is not valid.' });

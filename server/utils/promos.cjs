@@ -10,6 +10,8 @@
 // Adding a code is a line in this table. Retiring one early is deleting the line or moving its
 // date into the past; a workspace that already redeemed it keeps the pilot it was given, because
 // the offer lives on the workspace from then on and not in this file.
+const prisma = require('./prisma.cjs');
+
 const PROMOS = {
   ENTREPRENISTA26: {
     code: 'ENTREPRENISTA26',
@@ -19,6 +21,11 @@ const PROMOS = {
     // Inclusive of the last day, in UTC. A code read off a slide after this date is simply not a
     // code any more: signup still works, on the ordinary trial.
     expiresAt: '2026-12-31T23:59:59.999Z',
+    // How many workspaces may ever redeem it. A public code travels further than the room it was
+    // given out in, and this is what stops a leaked one costing an unbounded number of free
+    // months. Redemptions are counted from Company.promoCode, so the count is the truth about
+    // who actually used it rather than a tally kept beside it.
+    maxRedemptions: 50,
   },
 };
 
@@ -61,4 +68,20 @@ function promoGrant(promo, kind, trialPlan, now = new Date()) {
   };
 }
 
-module.exports = { PROMOS, findPromo, promoGrant, DAYS_PER_MONTH };
+// findPromo plus the part that needs the database: how many workspaces have redeemed it, and
+// whether that is all of them. `client` takes a transaction when the caller has one, so the count
+// that decides a signup is read inside the same transaction that writes it.
+//
+// Two signups landing in the same instant can both read 49 and both go through, so the cap is
+// honoured within a workspace or two rather than to the exact unit. That is the right trade here:
+// the cap exists to bound a leaked code, not to meter a scarce good, and the alternative is
+// locking the whole table on every signup.
+async function promoStatus(code, client = prisma, now = new Date()) {
+  const promo = findPromo(code, now);
+  if (!promo) return null;
+  const used = await client.company.count({ where: { promoCode: promo.code } });
+  const full = Boolean(promo.maxRedemptions && used >= promo.maxRedemptions);
+  return { ...promo, used, full, left: promo.maxRedemptions ? Math.max(0, promo.maxRedemptions - used) : null, usable: !promo.expired && !full };
+}
+
+module.exports = { PROMOS, findPromo, promoStatus, promoGrant, DAYS_PER_MONTH };

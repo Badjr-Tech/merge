@@ -66,7 +66,7 @@ export default function StaffOverview() {
             <Card className="stat"><div className="stat-label">New, last 7 days</div><div className="stat-value">{d.workspaces.signups7}</div><div className="stat-sub">{d.workspaces.signups30} in the last 30</div></Card>
             <Card className="stat"><div className="stat-label">Trial conversion, 30 days</div><div className="stat-value">{d.workspaces.conversionRate30 === null ? '—' : `${d.workspaces.conversionRate30}%`}</div><div className="stat-sub">{d.workspaces.converted30} of {d.workspaces.trialsEnded30} trials that ended went paid</div></Card>
             <Card className="stat"><div className="stat-label">Referrals</div><div className="stat-value">{d.usage.referrals}</div><div className="stat-sub">workspaces that came from a referral code</div></Card>
-            <Card className="stat"><div className="stat-label">Promo codes</div><div className="stat-value">{d.usage.promos ?? 0}</div><div className="stat-sub">{Object.keys(d.usage.promoBreakdown || {}).length ? Object.entries(d.usage.promoBreakdown).map(([code, n]) => `${code}: ${n}`).join(' · ') : 'nobody has used one yet'}</div></Card>
+            <Card className="stat"><div className="stat-label">Promo codes</div><div className="stat-value">{d.usage.promos ?? 0}</div><div className="stat-sub">{Object.keys(d.usage.promoBreakdown || {}).length ? Object.entries(d.usage.promoBreakdown).map(([code, n]) => `${code}: ${n}${(d.usage.promoCaps || {})[code] ? ` of ${d.usage.promoCaps[code]}` : ''}`).join(' · ') : 'nobody has used one yet'}</div></Card>
           </div>
 
           <h3 className="mb-1">Usage</h3>

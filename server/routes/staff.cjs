@@ -3,6 +3,7 @@ const router = express.Router();
 const auth = require('../middleware/auth');
 const prisma = require('../utils/prisma.cjs');
 const { PLANS, publicPlan, planFor } = require('../utils/plans.cjs');
+const { PROMOS } = require('../utils/promos.cjs');
 const { costOf, METERED } = require('../utils/aicost.cjs');
 const { stripe, configured } = require('../utils/stripe.cjs');
 
@@ -94,7 +95,7 @@ router.get('/overview', auth, async (req, res) => {
     const promoUse = (() => {
       const byCode = {};
       for (const c of companies) if (c.promoCode) byCode[c.promoCode] = (byCode[c.promoCode] || 0) + 1;
-      return { total: companies.filter(c => c.promoCode).length, byCode };
+      return { total: companies.filter(c => c.promoCode).length, byCode, caps: Object.fromEntries(Object.values(PROMOS).map(x => [x.code, x.maxRedemptions || null])) };
     })();
     const trialsEnded30 = companies.filter(c => c.trialEndsAt && c.trialEndsAt < now && c.trialEndsAt > d30);
     const converted30 = trialsEnded30.filter(c => c.stripeSubscriptionId && paid.includes(c.subscriptionStatus)).length;
@@ -147,7 +148,7 @@ router.get('/overview', auth, async (req, res) => {
       revenue: { mrr: mrrRounded, arr: Math.round(mrr * 12 * 100) / 100, byPlan, paying, cancelling, pastDue, stripe: stripeSummary },
       aiSpend: { ...aiSpend, topSpenders },
       workspaces: { total: companies.length, trialing, comped, free, signups7, signups30, trialsEnded30: trialsEnded30.length, converted30, conversionRate30: trialsEnded30.length ? Math.round((converted30 / trialsEnded30.length) * 100) : null },
-      usage: { users, projects, projects7, answers, reviewsSent, referrals, promos: promoUse.total, promoBreakdown: promoUse.byCode },
+      usage: { users, projects, projects7, answers, reviewsSent, referrals, promos: promoUse.total, promoBreakdown: promoUse.byCode, promoCaps: promoUse.caps },
       recent,
     });
   } catch (err) { console.error(err); res.status(500).json({ msg: 'Server error' }); }
