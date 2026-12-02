@@ -306,6 +306,102 @@ router.get('/deadline-digests', async (req, res) => {
   }
 });
 
+// --- Did you send it? -----------------------------------------------------
+// Two days after a grant's submission date, and again at five, the person who created it is
+// asked to mark it complete. Nobody remembers to close a grant the week they send it, and an
+// open one costs them twice: it sits in the active list looking like work, and its answers never
+// reach the answer bank, where the next application would have found them.
+//
+// Only the creator is asked. Marking it complete is their call, and a reminder sent to the whole
+// team is a reminder everyone assumes somebody else will act on.
+const COMPLETION_NUDGES = [2, 5];
+// Switching this on should not mail somebody about every grant they have ever left open, so only
+// recently-due ones are in scope. A grant older than this is history, not a loose end.
+const COMPLETION_WINDOW_DAYS = 14;
+
+// The marker carries the due date, so a grant re-dated to a new deadline is asked about again
+// rather than staying silent on the strength of a nudge sent for the old one.
+const completionMark = (deadline, day) => `${new Date(deadline).toISOString().slice(0, 10)}:${day}`;
+
+async function runCompletionNudges(now) {
+  const oldest = new Date(now.getTime() - COMPLETION_WINDOW_DAYS * 86400000);
+  const projects = await prisma.project.findMany({
+    where: {
+      deadlineDate: { not: null, lt: now, gte: oldest },
+      isCompleted: false,
+      isArchived: false,
+      companyId: { not: null },
+    },
+    select: {
+      id: true, name: true, deadlineDate: true, companyId: true, details: true,
+      owner: { select: { id: true, companyId: true, email: true, name: true, username: true, deadlineEmails: true } },
+      questions: { select: { status: true, answer: true } },
+      company: { select: { kind: true } },
+    },
+  });
+
+  let sent = 0;
+  for (const p of projects) {
+    if (!p.owner) continue;
+    const since = -daysUntil(new Date(p.deadlineDate), now);
+    const prev = (p.details || {}).completionNudge || '';
+    const [prevDate, prevDay] = String(prev).split(':');
+    const last = prevDate === new Date(p.deadlineDate).toISOString().slice(0, 10) ? Number(prevDay) : 0;
+    // The furthest milestone reached that has not been sent for this due date. A day the cron
+    // missed does not swallow the nudge: the five-day one still goes out on day six.
+    const due = COMPLETION_NUDGES.filter(m => since >= m && m > last);
+    if (!due.length) continue;
+    const day = due[due.length - 1];
+
+    const writerMode = p.company && p.company.kind === 'writer';
+    const open = p.questions.filter(q => (writerMode ? !(q.answer && q.answer.trim()) : q.status !== 'submitted'));
+    const when = new Date(p.deadlineDate).toDateString();
+    const link = appUrl(`/app/projects/${p.id}`);
+    const second = day >= 5;
+
+    // What is actually true about the grant decides the wording. Telling somebody to close a
+    // grant that still has four questions open would be telling them the wrong thing.
+    const state = open.length
+      ? `<p>It still has <strong>${open.length}</strong> unanswered question${open.length === 1 ? '' : 's'}, so if it did not go out, that is the place to pick it back up.</p>`
+      : '<p>Every answer in it is in, so if you sent it, it is ready to close.</p>';
+
+    await notify({
+      user: p.owner, companyId: p.companyId, type: 'deadline',
+      title: second ? `Still open: ${p.name}` : `Did you send ${p.name}?`,
+      body: `Due ${when}. Mark it complete and it moves to Past proposals, and its answers join your answer bank.`,
+      link: `/app/projects/${p.id}`,
+      list: 'deadlines',
+      email: {
+        because: 'you created this grant',
+        subject: second ? `${p.name} is still open — did you send it?` : `Did you send ${p.name}?`,
+        html: layout(second ? 'Still waiting to be closed' : 'Did this one go out?', `<p>Hi ${esc(p.owner.name || p.owner.username)},</p>
+<p><strong>${esc(p.name)}</strong> was due ${when}, ${second ? 'five days ago, and it is still sitting in your active list' : 'two days ago'}.</p>
+${state}
+<p>If you submitted it, mark it complete. It moves to Past proposals, and every answer in it joins your answer bank, where the next application can reuse them.</p>
+${button(link, 'Open it and mark it complete', { tone: second ? 'soon' : 'normal' })}
+<p style="font-size:13px;color:#6b6b6e">Still waiting to hear back from the funder? Leave it open — this is the last time we will ask about this one.</p>`, {
+          tone: second ? 'soon' : 'normal',
+          preview: `Due ${when} · ${open.length ? `${open.length} question${open.length === 1 ? '' : 's'} still open` : 'all answers in'}`,
+        }),
+        text: `${p.name} was due ${when}. If you sent it, mark it complete and it moves to Past proposals with its answers in your answer bank: ${link}`,
+      },
+    });
+
+    await prisma.project.update({
+      where: { id: p.id },
+      data: { details: { ...(p.details || {}), completionNudge: completionMark(p.deadlineDate, day) } },
+    });
+    sent += 1;
+  }
+  return { nudged: sent };
+}
+
+router.get('/completion-nudges', async (req, res) => {
+  if (!authorized(req)) return res.status(401).json({ msg: 'Unauthorized' });
+  try { res.json(await runCompletionNudges(new Date())); }
+  catch (err) { console.error('Completion nudge cron error:', err); res.status(500).json({ msg: 'Cron failed' }); }
+});
+
 // --- Pilots ---------------------------------------------------------------
 // Warn a week out, then land the workspace on the plan the pilot was set to revert to. A workspace
 // with a live subscription keeps that plan; one without is moved to Free and asked to pick, since
