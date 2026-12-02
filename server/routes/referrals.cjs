@@ -2,7 +2,8 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const prisma = require('../utils/prisma.cjs');
-const { planFor } = require('../utils/plans.cjs');
+const { planFor, TRIAL_DAYS } = require('../utils/plans.cjs');
+const { findPromo } = require('../utils/promos.cjs');
 const { appUrl } = require('../utils/email.cjs');
 
 // Referral program lives on the top two tiers of each track.
@@ -46,9 +47,19 @@ router.get('/mine', auth, async (req, res) => {
   } catch (err) { console.error(err); res.status(500).json({ msg: 'Server error' }); }
 });
 
-// GET /api/referrals/check/:code (public) — used by the signup page to confirm a code
+// GET /api/referrals/check/:code (public) — used by the signup page to confirm a code.
+// One field on the signup form takes both kinds of code, so one endpoint answers for both. A
+// promo is checked first: a partner code is a fixed string we own, so it can never be shadowed
+// by a workspace's generated referral code.
 router.get('/check/:code', async (req, res) => {
   try {
+    const promo = findPromo(req.params.code);
+    if (promo) {
+      // An expired code is not a typo, and saying "not valid" to someone reading it off a flyer
+      // sends them hunting for a mistake they did not make. Say it has ended.
+      if (promo.expired) return res.status(410).json({ msg: `${promo.code} has expired. Signing up still gets you a free ${TRIAL_DAYS}-day trial.` });
+      return res.json({ valid: true, promo: true, from: promo.partner, discount: promo.offer });
+    }
     const c = await prisma.company.findUnique({ where: { referralCode: String(req.params.code).toUpperCase() }, select: { name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true } });
     if (!c || !eligible(c)) return res.status(404).json({ msg: 'That referral code is not valid.' });
     res.json({ valid: true, from: c.name, discount: '10% off your first 3 months' });

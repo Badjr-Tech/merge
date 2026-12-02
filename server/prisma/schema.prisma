@@ -92,6 +92,10 @@ model Company {
   compNote             String?           // also used as the pilot note
   referralCode         String?  @unique
   referredByCode       String?
+  // A partner or event promo code this workspace signed up with. Kept apart from
+  // referredByCode because that field earns a referral discount at checkout, and a promo is a
+  // free month at signup instead -- one must never be mistaken for the other.
+  promoCode            String?
   referralRewardedAt   DateTime?
   referralsMade        Referral[] @relation("Referrer")
   trialEndsAt  DateTime?

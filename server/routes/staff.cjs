@@ -22,7 +22,7 @@ router.get('/workspaces', auth, async (req, res) => {
     const rows = await prisma.company.findMany({
       where: q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { users: { some: { email: { contains: q, mode: 'insensitive' } } } }] } : {},
       orderBy: { createdAt: 'desc' }, take: 30,
-      select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, compNote: true, createdAt: true, stripeSubscriptionId: true, users: { where: { role: 'admin' }, select: { email: true, name: true }, take: 3 }, _count: { select: { users: true, projects: true } } },
+      select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, compNote: true, promoCode: true, createdAt: true, stripeSubscriptionId: true, users: { where: { role: 'admin' }, select: { email: true, name: true }, take: 3 }, _count: { select: { users: true, projects: true } } },
     });
     res.json(rows.map(r => ({ ...r, planInfo: publicPlan(r) })));
   } catch (err) { res.status(500).json({ msg: 'Server error' }); }
@@ -60,7 +60,7 @@ router.get('/overview', auth, async (req, res) => {
   try {
     const now = new Date();
     const d7 = new Date(now - 7 * 864e5); const d30 = new Date(now - 30 * 864e5);
-    const companies = await prisma.company.findMany({ select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, stripeSubscriptionId: true, subscriptionStatus: true, cancelAtPeriodEnd: true, currentPeriodEnd: true, createdAt: true, referredByCode: true, _count: { select: { users: true, projects: true } } } });
+    const companies = await prisma.company.findMany({ select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, stripeSubscriptionId: true, subscriptionStatus: true, cancelAtPeriodEnd: true, currentPeriodEnd: true, createdAt: true, referredByCode: true, promoCode: true, _count: { select: { users: true, projects: true } } } });
     const seatsByCompany = Object.fromEntries((await prisma.user.groupBy({ by: ['companyId'], where: { isApproved: true, companyId: { not: null } }, _count: { _all: true } })).map(g => [g.companyId, g._count._all]));
 
     let mrr = 0; const byPlan = {}; let paying = 0, trialing = 0, comped = 0, free = 0, cancelling = 0, pastDue = 0;
@@ -89,6 +89,13 @@ router.get('/overview', auth, async (req, res) => {
       prisma.project.count({ where: { reviewSentAt: { not: null } } }),
       prisma.referral.count(),
     ]);
+    // Partner and event codes, counted per code: the whole point of handing one out is knowing
+    // afterwards whether it brought anybody.
+    const promoUse = (() => {
+      const byCode = {};
+      for (const c of companies) if (c.promoCode) byCode[c.promoCode] = (byCode[c.promoCode] || 0) + 1;
+      return { total: companies.filter(c => c.promoCode).length, byCode };
+    })();
     const trialsEnded30 = companies.filter(c => c.trialEndsAt && c.trialEndsAt < now && c.trialEndsAt > d30);
     const converted30 = trialsEnded30.filter(c => c.stripeSubscriptionId && paid.includes(c.subscriptionStatus)).length;
 
@@ -140,7 +147,7 @@ router.get('/overview', auth, async (req, res) => {
       revenue: { mrr: mrrRounded, arr: Math.round(mrr * 12 * 100) / 100, byPlan, paying, cancelling, pastDue, stripe: stripeSummary },
       aiSpend: { ...aiSpend, topSpenders },
       workspaces: { total: companies.length, trialing, comped, free, signups7, signups30, trialsEnded30: trialsEnded30.length, converted30, conversionRate30: trialsEnded30.length ? Math.round((converted30 / trialsEnded30.length) * 100) : null },
-      usage: { users, projects, projects7, answers, reviewsSent, referrals },
+      usage: { users, projects, projects7, answers, reviewsSent, referrals, promos: promoUse.total, promoBreakdown: promoUse.byCode },
       recent,
     });
   } catch (err) { console.error(err); res.status(500).json({ msg: 'Server error' }); }
@@ -188,7 +195,7 @@ router.get('/workspaces/:id', auth, async (req, res) => {
   try {
     const c = await prisma.company.findUnique({
       where: { id: req.params.id },
-      select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, compNote: true, createdAt: true, stripeCustomerId: true, stripeSubscriptionId: true, subscriptionStatus: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, referralCode: true, referredByCode: true, profile: true,
+      select: { id: true, name: true, kind: true, plan: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, compNote: true, createdAt: true, stripeCustomerId: true, stripeSubscriptionId: true, subscriptionStatus: true, currentPeriodEnd: true, cancelAtPeriodEnd: true, referralCode: true, referredByCode: true, promoCode: true, profile: true,
         users: { select: { id: true, email: true, name: true, username: true, role: true, isApproved: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
         projects: { select: { id: true, name: true, status: true, isCompleted: true, isArchived: true, deadlineDate: true, createdAt: true, _count: { select: { questions: true } } }, orderBy: { createdAt: 'desc' }, take: 50 },
         _count: { select: { files: true, partners: true, assistantMessages: true } } },

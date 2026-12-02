@@ -8,6 +8,7 @@ const auth = require('../middleware/auth');
 const { sendEmail, emailConfigured, appUrl, layout, button } = require('../utils/email.cjs');
 const { planFor, TRIAL_DAYS, TRIAL_PLAN_BY_KIND, PLANS } = require('../utils/plans.cjs');
 const { rateLimit, honeypot } = require('../middleware/antispam.cjs');
+const { findPromo, promoGrant } = require('../utils/promos.cjs');
 
 const TOKEN_TTL = '7d';
 const INVITE_TTL_DAYS = 7;
@@ -71,6 +72,13 @@ router.post('/signup', rateLimit({ max: 5 }), honeypot, async (req, res) => {
   const { companyName, name, password } = req.body;
   const email = normalizeEmail(req.body.email);
   const kind = req.body.kind === 'writer' ? 'writer' : 'team';
+  // One field on the form takes a referral code or a partner promo code. A live promo is
+  // redeemed below as a free month; an expired one is ignored rather than refused, because the
+  // person in front of us is trying to sign up and a dead code is no reason to stop them.
+  const trialPlan = TRIAL_PLAN_BY_KIND[kind];
+  const promoFound = findPromo(req.body.ref);
+  const promo = promoFound && !promoFound.expired ? promoFound : null;
+  const freeDays = promo ? promo.months * 30 : TRIAL_DAYS;
 
   if (!companyName || !companyName.trim()) return res.status(400).json({ msg: 'Workspace name is required.' });
   if (!name || !name.trim()) return res.status(400).json({ msg: 'Your name is required.' });
@@ -86,7 +94,11 @@ router.post('/signup', rateLimit({ max: 5 }), honeypot, async (req, res) => {
     const username = await uniqueUsername(email.split('@')[0]);
 
     const user = await prisma.$transaction(async (tx) => {
-      const company = await tx.company.create({ data: { name: companyName.trim(), kind, plan: TRIAL_PLAN_BY_KIND[kind], trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 3600 * 1000) } });
+      const company = await tx.company.create({
+        data: promo
+          ? { name: companyName.trim(), kind, ...promoGrant(promo, kind, trialPlan) }
+          : { name: companyName.trim(), kind, plan: trialPlan, trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 3600 * 1000) },
+      });
       const created = await tx.user.create({
         data: {
           username,
@@ -103,29 +115,33 @@ router.post('/signup', rateLimit({ max: 5 }), honeypot, async (req, res) => {
       return created;
     });
 
+    const planName = PLANS[trialPlan].name;
     sendEmail({
       to: email,
-      subject: `Welcome to Merge — your ${TRIAL_DAYS}-day ${PLANS[TRIAL_PLAN_BY_KIND[kind]].name} trial has started`,
-      html: layout(`Welcome, ${name.trim().split(' ')[0]}!`, `<p>Your workspace <strong>${companyName.trim()}</strong> is ready, and you have full ${PLANS[TRIAL_PLAN_BY_KIND[kind]].name} access for the next ${TRIAL_DAYS} days.</p><p>Three things to do first:</p><ol><li>Create a project from a grant application.</li><li>Fill in your organization profile under Settings so Ask Merge writes in your voice.</li>${kind === 'team' ? '<li>Invite a teammate from the Team page.</li>' : '<li>Add a past proposal so the answer bank has something to suggest.</li>'}</ol>${button(appUrl('/app'), 'Open Merge')}`),
-      text: `Welcome to Merge. Your ${TRIAL_DAYS}-day trial has started. Open Merge: ${appUrl('/app')}`,
+      subject: promo
+        ? `Welcome to Merge — your free month of ${planName} has started`
+        : `Welcome to Merge — your ${TRIAL_DAYS}-day ${planName} trial has started`,
+      html: layout(`Welcome, ${name.trim().split(' ')[0]}!`, `<p>Your workspace <strong>${companyName.trim()}</strong> is ready, and you have full ${planName} access for the next ${freeDays} days${promo ? `, free, with the ${promo.partner} code` : ''}. No card is on the account${promo ? ' and none is needed' : ''}.</p><p>Three things to do first:</p><ol><li>Create a project from a grant application.</li><li>Fill in your organization profile under Settings so Ask Merge writes in your voice.</li>${kind === 'team' ? '<li>Invite a teammate from the Team page.</li>' : '<li>Add a past proposal so the answer bank has something to suggest.</li>'}</ol>${button(appUrl('/app'), 'Open Merge')}`),
+      text: promo
+        ? `Welcome to Merge. Your free month of ${planName} has started. Open Merge: ${appUrl('/app')}`
+        : `Welcome to Merge. Your ${TRIAL_DAYS}-day trial has started. Open Merge: ${appUrl('/app')}`,
     }).catch(() => {});
     // Tell us about every new workspace. Internal only — never blocks the signup.
     (async () => {
-      const [workspaces, planName] = await Promise.all([
-        prisma.company.count(),
-        Promise.resolve(PLANS[TRIAL_PLAN_BY_KIND[kind]].name),
-      ]);
+      const workspaces = await prisma.company.count();
       const esc = (t) => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
       await sendEmail({
         to: (process.env.SIGNUP_NOTIFY || 'dakotah@badjrtech.com'),
         replyTo: email,
         subject: `New Merge signup: ${companyName.trim()}`,
-        html: layout('New signup', `<p><strong>${esc(companyName.trim())}</strong> just signed up.</p><table style="font-size:14px"><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">Person</td><td>${esc(name.trim())} &lt;${esc(email)}&gt;</td></tr><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">Track</td><td>${kind === 'team' ? 'Organization' : 'Grant writer'}</td></tr><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">Trial</td><td>${planName}, ${TRIAL_DAYS} days</td></tr><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">Referred by</td><td>${req.body.ref ? esc(String(req.body.ref).slice(0, 40)) : 'nobody'}</td></tr><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">Workspaces now</td><td>${workspaces}</td></tr></table><p style="font-size:13px;color:#6b6b6e">Reply to this email to reach them directly.</p>${button(appUrl('/app/staff'), 'Open the staff console')}`),
-        text: `New Merge signup: ${companyName.trim()}\n${name.trim()} <${email}>\n${kind === 'team' ? 'Organization' : 'Grant writer'} track, ${planName} trial\nWorkspaces now: ${workspaces}`,
+        html: layout('New signup', `<p><strong>${esc(companyName.trim())}</strong> just signed up.</p><table style="font-size:14px"><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">Person</td><td>${esc(name.trim())} &lt;${esc(email)}&gt;</td></tr><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">Track</td><td>${kind === 'team' ? 'Organization' : 'Grant writer'}</td></tr><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">${promo ? 'Free month' : 'Trial'}</td><td>${planName}, ${freeDays} days${promo ? ` (promo ${esc(promo.code)})` : ''}</td></tr><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">${promo ? 'Promo' : 'Referred by'}</td><td>${promo ? `${esc(promo.partner)} — ${esc(promo.code)}` : req.body.ref ? esc(String(req.body.ref).slice(0, 40)) : 'nobody'}</td></tr><tr><td style="padding:2px 12px 2px 0;color:#6b6b6e">Workspaces now</td><td>${workspaces}</td></tr></table><p style="font-size:13px;color:#6b6b6e">Reply to this email to reach them directly.</p>${button(appUrl('/app/staff'), 'Open the staff console')}`),
+        text: `New Merge signup: ${companyName.trim()}\n${name.trim()} <${email}>\n${kind === 'team' ? 'Organization' : 'Grant writer'} track, ${planName}, ${freeDays} days free${promo ? ` (promo ${promo.code})` : ''}\nWorkspaces now: ${workspaces}`,
       });
     })().catch(err => console.error('Signup notice failed:', err.message));
 
-    if (req.body.ref) require('./referrals.cjs').recordReferral(user.companyId, String(req.body.ref).slice(0, 40)).catch(() => {});
+    // A promo code is not a referral code. Running one through the referral recorder would be
+    // harmless today but would also stamp referredByCode, which earns a discount at checkout.
+    if (req.body.ref && !promoFound) require('./referrals.cjs').recordReferral(user.companyId, String(req.body.ref).slice(0, 40)).catch(() => {});
     res.json({ token: signToken(user), user: publicUser(user) });
   } catch (err) {
     console.error('Signup error:', err);
