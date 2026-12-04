@@ -5,9 +5,9 @@ import { parseQuestions } from '../lib/parseQuestions';
 import { useToast } from '../context/ToastContext';
 import { usePlan } from '../context/PlanContext';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea } from '../components/ui';
-import { displayName } from '../lib/format';
+import { NUMBER_UNITS, displayName } from '../lib/format';
 
-const blankQ = () => ({ text: '', section: '', type: 'text', assignedToId: '', maxLimit: '', limitUnit: 'words' });
+const blankQ = () => ({ text: '', section: '', type: 'text', assignedToId: '', maxLimit: '', limitUnit: 'words', numberUnit: 'number' });
 
 export default function NewProject() {
   const navigate = useNavigate();
@@ -42,7 +42,7 @@ export default function NewProject() {
   const addFromBulk = () => {
     const parsed = parseQuestions(bulk);
     if (!parsed.length) return;
-    setQuestions(qs => [...qs.filter(q => q.text.trim()), ...parsed.map(q => ({ ...blankQ(), text: q.text, section: q.section || '', type: q.type || 'text', maxLimit: q.maxLimit ? String(q.maxLimit) : '', limitUnit: q.limitUnit || 'words' }))]);
+    setQuestions(qs => [...qs.filter(q => q.text.trim()), ...parsed.map(q => ({ ...blankQ(), text: q.text, section: q.section || '', type: q.type || 'text', numberUnit: q.numberUnit || 'number', maxLimit: q.maxLimit ? String(q.maxLimit) : '', limitUnit: q.limitUnit || 'words' }))]);
     setBulk('');
     setShowBulk(false);
     const sections = new Set(parsed.map(q => q.section).filter(Boolean));
@@ -71,7 +71,7 @@ export default function NewProject() {
           possiblePartnership: form.possiblePartnership,
           ...(form.kickoffAt ? { kickoffAt: new Date(form.kickoffAt).toISOString() } : {}),
         },
-        questions: qs.map(q => ({ text: q.text, section: q.section || null, type: q.type || 'text', assignedToId: q.assignedToId || null, maxLimit: q.maxLimit || null, limitUnit: q.limitUnit })),
+        questions: qs.map(q => ({ text: q.text, section: q.section || null, type: q.type || 'text', numberUnit: q.numberUnit || 'number', assignedToId: q.assignedToId || null, maxLimit: q.maxLimit || null, limitUnit: q.limitUnit })),
       });
       // The project exists either way, so a failed first note is reported but does not
       // undo the creation or keep the person on this page.
@@ -150,23 +150,29 @@ export default function NewProject() {
                 <div className="row" style={{ alignItems: 'flex-start' }}>
                   <span className="badge badge-navy" style={{ marginTop: 6 }}>{i + 1}</span>
                   <div className="grow">
-                    <Textarea value={q.text} onChange={e => setQ(i, 'text', e.target.value)} rows={2} placeholder={q.type === 'upload' ? 'Document to upload (e.g. IRS determination letter)' : 'Question text'} style={{ minHeight: 60 }} />
+                    <Textarea value={q.text} onChange={e => setQ(i, 'text', e.target.value)} rows={2} placeholder={q.type === 'upload' ? 'Document to upload (e.g. IRS determination letter)' : q.type === 'number' ? 'Question asking for one figure (e.g. Total amount requested)' : 'Question text'} style={{ minHeight: 60 }} />
                     <div className="row wrap mt-1">
                       <Select className="select-sm" value={q.type} onChange={e => setQ(i, 'type', e.target.value)} style={{ width: 150 }} aria-label="Question type">
                         <option value="text">Written answer</option>
+                        <option value="number">A number</option>
                         <option value="upload">Upload a file</option>
                       </Select>
                       {!writerMode && <Select className="select-sm" value={q.assignedToId} onChange={e => setQ(i, 'assignedToId', e.target.value)} style={{ maxWidth: 200 }}>
                         <option value="">Unassigned</option>
                         {users.map(u => <option key={u.id} value={u.id}>{displayName(u)}</option>)}
                       </Select>}
-                      {q.type !== 'upload' && <>
+                      {q.type === 'text' && <>
                         <Input className="input-sm" type="number" min="0" placeholder="Limit" value={q.maxLimit} onChange={e => setQ(i, 'maxLimit', e.target.value)} style={{ width: 90 }} />
                         <Select className="select-sm" value={q.limitUnit} onChange={e => setQ(i, 'limitUnit', e.target.value)} style={{ width: 130 }}>
                           <option value="words">words</option>
                           <option value="characters">characters</option>
                         </Select>
                       </>}
+                      {q.type === 'number' && (
+                        <Select className="select-sm" value={q.numberUnit} onChange={e => setQ(i, 'numberUnit', e.target.value)} style={{ width: 170 }} aria-label="What the number is">
+                          {Object.entries(NUMBER_UNITS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                        </Select>
+                      )}
                       <button type="button" className="link-button tiny" style={{ color: 'var(--danger)', marginLeft: 'auto' }} onClick={() => setQuestions(qs => qs.length > 1 ? qs.filter((_, idx) => idx !== i) : [blankQ()])}>Remove</button>
                     </div>
                   </div>

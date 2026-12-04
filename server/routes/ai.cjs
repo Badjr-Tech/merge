@@ -361,6 +361,9 @@ router.post('/draft', auth, requireFeature(prisma, 'assistant'), async (req, res
     });
     if (!question || question.project.companyId !== req.user.companyId) return res.status(404).json({ msg: 'Question not found' });
     if (question.type === 'upload') return res.status(400).json({ msg: 'This question asks for a file, not a written answer.' });
+    // A figure is not something to draft. The model would produce a plausible one, and a made-up
+    // budget number in a funding application is the worst kind of invention there is.
+    if (question.type === 'number') return res.status(400).json({ msg: 'This question asks for a number. Merge does not make figures up -- enter it yourself.' });
 
     const [company, partners, qualBlock, kickoff] = await Promise.all([
       prisma.company.findUnique({ where: { id: req.user.companyId }, select: { name: true, profile: true } }),

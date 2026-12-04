@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { sendEmail, appUrl, layout, button, unsubscribeFooter } = require('../utils/email.cjs');
 const { notify, esc } = require('../utils/notify.cjs');
 const { QUESTION_LOCK_MS, heldByOther, claim: claimLock, release: releaseLock, lockPayload } = require('../utils/qlock.cjs');
+const { questionType, numberUnit, parseNumberAnswer, formatNumberAnswer } = require('../utils/numbers.cjs');
 
 // @route   GET api/projects
 // @desc    Get all projects for the logged-in user's company
@@ -94,7 +95,11 @@ async function mergeNarrative(projectId, userId) {
   let section = null;
   project.questions.forEach((q, i) => {
     if ((q.section || null) !== section) { section = q.section || null; if (section) blocks.push(`## ${section}`); }
-    const body = q.type === 'upload' ? (q.file ? `[Attachment: ${q.file.filename}]` : '[Attachment not uploaded yet]') : (q.answer || '[No answer provided]');
+    const body = q.type === 'upload'
+      ? (q.file ? `[Attachment: ${q.file.filename}]` : '[Attachment not uploaded yet]')
+      : q.type === 'number'
+        ? (formatNumberAnswer(q.answer, q.numberUnit) || '[No answer provided]')
+        : (q.answer || '[No answer provided]');
     blocks.push(`${i + 1}. ${q.text}\n\n${body}`);
   });
   const narrativeContent = blocks.join('\n\n');
@@ -127,7 +132,7 @@ async function notifyAssigned({ projectId, assignedToId, byUserId, questionIds }
     const due = project.deadlineDate ? `<p>The grant is due <strong>${new Date(project.deadlineDate).toDateString()}</strong>.</p>` : '';
     const list = `<ul>${questions.slice(0, 12).map(q => {
       const lim = q.maxLimit ? ` <span style="color:#9a9a9e">(${q.maxLimit} ${(q.limitUnit || 'words').startsWith('char') ? 'characters' : 'words'})</span>` : '';
-      const kind = q.type === 'upload' ? ' <span style="color:#9a9a9e">— upload a file</span>' : '';
+      const kind = q.type === 'upload' ? ' <span style="color:#9a9a9e">— upload a file</span>' : q.type === 'number' ? ' <span style="color:#9a9a9e">— a number</span>' : '';
       return `<li>${q.section ? `<span style="color:#9a9a9e">${esc(q.section)} · </span>` : ''}${esc(q.text.length > 140 ? `${q.text.slice(0, 137)}…` : q.text)}${lim}${kind}</li>`;
     }).join('')}</ul>${n > 12 ? `<p>…and ${n - 12} more.</p>` : ''}`;
     const what = n === 1 ? 'a question' : `${n} questions`;
@@ -293,10 +298,12 @@ router.post('/', auth, async (req, res) => {
           create: qs.map(q => ({
             text: q.text.trim(),
             section: q.section ? String(q.section).trim().slice(0, 200) || null : null,
-            type: q.type === 'upload' ? 'upload' : 'text',
+            type: questionType(q.type),
+            numberUnit: questionType(q.type) === 'number' ? numberUnit(q.numberUnit) : null,
             assignedToId: q.assignedToId || null,
-            maxLimit: q.maxLimit ? parseInt(q.maxLimit, 10) || null : null,
-            limitUnit: q.limitUnit || null,
+            // A word limit belongs to a written answer. A file and a figure have no use for one.
+            maxLimit: questionType(q.type) === 'text' && q.maxLimit ? parseInt(q.maxLimit, 10) || null : null,
+            limitUnit: questionType(q.type) === 'text' ? (q.limitUnit || null) : null,
             status: 'pending',
           })),
         },
@@ -964,7 +971,7 @@ router.get('/:id/export/:format', auth, async (req, res) => {
   try {
     const project = await prisma.project.findUnique({
       where: { id: req.params.id },
-      include: { questions: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { text: true, answer: true, section: true, type: true, file: { select: { filename: true } } } }, company: { select: { name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, brand: true, logoKey: true } }, narrative: true },
+      include: { questions: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { text: true, answer: true, section: true, type: true, numberUnit: true, file: { select: { filename: true } } } }, company: { select: { name: true, plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true, brand: true, logoKey: true } }, narrative: true },
     });
     if (!project || project.companyId !== req.user.companyId) return res.status(404).json({ msg: 'Project not found' });
     // Premium workspaces can edit the merged document; exports then use that text instead of raw answers.
@@ -1068,7 +1075,7 @@ router.get('/removed/list', auth, async (req, res) => {
       select: {
         id: true, name: true, description: true, deadlineDate: true, removedAt: true, createdAt: true,
         owner: { select: { id: true, username: true, name: true } },
-        questions: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, text: true, answer: true, section: true, type: true, status: true } },
+        questions: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, text: true, answer: true, section: true, type: true, numberUnit: true, status: true } },
         narrative: { select: { content: true } },
       },
     });
@@ -1971,6 +1978,16 @@ router.put('/questions/:questionId', auth, async (req, res) => {
       return res.status(401).json({ msg: 'Not authorized to update this question' });
     }
 
+    // A number question takes one figure. Checked here and not only in the browser, because a
+    // budget line that reads "about 50k" is no good to the funder, and what gets stored has to
+    // be plain digits for every later reader of it -- export, compliance, the next application.
+    let answerIn = answer;
+    if (question.type === 'number' && answer !== undefined) {
+      const parsed = parseNumberAnswer(answer);
+      if (!parsed.ok) return res.status(400).json({ msg: 'This question takes a number. Enter just the figure, like 50000 or 12.5.' });
+      answerIn = parsed.empty ? null : parsed.text;
+    }
+
     // Somebody else has the question open. Writing now would throw away whatever they are
     // part-way through typing, so the save is refused while their lock is live.
     const held = heldByOther(question, req.user.id);
@@ -2004,7 +2021,7 @@ router.put('/questions/:questionId', auth, async (req, res) => {
     // making a deliberate correction, and reopening would un-submit the answer out from under
     // the approval they are in the middle of.
     const reopening = status !== undefined && status !== 'submitted';
-    const changingAnswer = answer !== undefined && String(answer) !== String(question.answer || '');
+    const changingAnswer = answer !== undefined && String(answerIn == null ? '' : answerIn) !== String(question.answer || '');
     const soloWriter = question.project.company && question.project.company.kind === 'writer';
     if (wasSubmitted && changingAnswer && !reopening && !soloWriter) {
       const onDuty = req.user.role === 'approver' && await prisma.approvalRequest.findFirst({
@@ -2038,7 +2055,7 @@ router.put('/questions/:questionId', auth, async (req, res) => {
 
     const updatedData = {};
     if (answer !== undefined) {
-      updatedData.answer = answer;
+      updatedData.answer = answerIn;
     }
     if (answer !== undefined && aiAssisted !== undefined) updatedData.aiDrafted = aiNow;
     // The attestation covers the words it was given for, so changing them retires it.
@@ -2309,6 +2326,7 @@ router.post('/manual-project', auth, requireFeature(prisma, 'past_proposals'), a
 router.post('/:projectId/questions', auth, async (req, res) => {
   const { text, assignedToId, maxLimit, limitUnit, section, type } = req.body;
   if (!text || !text.trim()) return res.status(400).json({ msg: 'Question text is required.' });
+  const qType = questionType(type);
   try {
     const project = await prisma.project.findUnique({ where: { id: req.params.projectId }, include: { _count: { select: { questions: true } }, company: { select: { plan: true, kind: true, trialEndsAt: true, compedUntil: true, pilotEndsAt: true, pilotPlan: true, pilotRevertsTo: true, isStaff: true, addons: true } } } });
     if (!project || project.companyId !== req.user.companyId) return res.status(404).json({ msg: 'Project not found' });
@@ -2320,10 +2338,11 @@ router.post('/:projectId/questions', auth, async (req, res) => {
         projectId: project.id,
         text: text.trim(),
         section: section ? String(section).trim().slice(0, 200) || null : null,
-        type: type === 'upload' ? 'upload' : 'text',
+        type: qType,
+        numberUnit: qType === 'number' ? numberUnit(req.body.numberUnit) : null,
         assignedToId: assignedToId || null,
-        maxLimit: maxLimit ? parseInt(maxLimit, 10) : null,
-        limitUnit: limitUnit || null,
+        maxLimit: qType === 'text' && maxLimit ? parseInt(maxLimit, 10) : null,
+        limitUnit: qType === 'text' ? (limitUnit || null) : null,
         status: 'pending',
       },
       include: { assignedTo: { select: { id: true, username: true, name: true } } },
@@ -2358,9 +2377,20 @@ router.put('/questions/:id/details', auth, async (req, res) => {
     let newAssignee = null;
     if (text !== undefined) data.text = text;
     if (section !== undefined) data.section = section ? String(section).trim().slice(0, 200) || null : null;
-    if (type !== undefined) data.type = type === 'upload' ? 'upload' : 'text';
+    if (type !== undefined) data.type = questionType(type);
     if (maxLimit !== undefined) data.maxLimit = maxLimit === null || maxLimit === '' ? null : parseInt(maxLimit, 10);
     if (limitUnit !== undefined) data.limitUnit = limitUnit || null;
+    // Changing a question's type cannot leave the settings of the type it used to be behind it:
+    // a question turned into a number question with a 500-word limit still on it would be
+    // measured against a limit nothing can breach.
+    const nowType = data.type || question.type;
+    if (nowType === 'number') {
+      data.numberUnit = numberUnit(req.body.numberUnit !== undefined ? req.body.numberUnit : question.numberUnit);
+      data.maxLimit = null;
+      data.limitUnit = null;
+    } else if (data.type) {
+      data.numberUnit = null;
+    }
     if (assignedToId !== undefined) {
       data.assignedToId = assignedToId || null;
       if (assignedToId && assignedToId !== question.assignedToId) {

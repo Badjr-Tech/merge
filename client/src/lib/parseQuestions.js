@@ -24,6 +24,35 @@ export function looksLikeUpload(text, section, hasLimit) {
   return false;
 }
 
+// Is this line asking for one figure rather than prose? Deliberately narrow: a false positive
+// puts a textarea's worth of answer behind a number box, so only unmistakable phrasings count,
+// and the review step before the project is created lets anything else be corrected by hand.
+const NUMBER_ASK = [
+  /^(?:what is |what's |please (?:state|provide|enter) )?(?:the )?total (?:amount|project|organizational|annual|program|operating) budget\b/i,
+  /^(?:what is |what's |please (?:state|provide|enter) )?(?:the )?(?:total )?amount (?:requested|of request|you are requesting)\b/i,
+  /^(?:what is |what's )?(?:the )?(?:grant )?request(?:ed)? amount\b/i,
+  /^how many (?:people|individuals|clients|students|families|households|participants|residents|children|youth|adults|staff|employees|volunteers|years)\b/i,
+  /^(?:what )?(?:year )?(?:was|were) (?:your|the) organization (?:founded|incorporated|established)\b/i,
+  /^(?:number of|percent(?:age)? of|total number of)\b/i,
+];
+const DOLLAR_ASK = /\b(budget|amount|request|revenue|expenses?|funding|cost|salary|dollars?|\$)\b/i;
+const PERCENT_ASK = /\bpercent(?:age)?\b|%/i;
+
+export function looksLikeNumber(text, hasLimit) {
+  if (hasLimit) return false;           // a word limit means they want prose
+  const t = text.trim();
+  if (t.split(/\s+/).length > 14) return false;
+  if (/\b(describe|explain|discuss|narrative|justif|why|how do|how does|how will|list)\b/i.test(t)) return false;
+  return NUMBER_ASK.some(re => re.test(t));
+}
+
+export function numberUnitFor(text) {
+  const t = text.trim();
+  if (PERCENT_ASK.test(t)) return 'percent';
+  if (DOLLAR_ASK.test(t)) return 'dollars';
+  return 'number';
+}
+
 const LIMIT_PATTERNS = [
   /\(\s*(?:max(?:imum)?\.?|up to|limit:?|no more than|not to exceed)?\s*([\d,]+)\s*(words?|characters?|chars?)\s*(?:max(?:imum)?|limit)?\.?\s*\)/i,
   /\[\s*(?:max(?:imum)?\.?|up to|limit:?)?\s*([\d,]+)\s*(words?|characters?|chars?)\s*(?:max(?:imum)?|limit)?\s*\]/i,
@@ -92,7 +121,15 @@ export function parseQuestions(text) {
     if (pendingHeaders.length) { section = pendingHeaders[pendingHeaders.length - 1]; pendingHeaders = []; }
     const q = extractLimit(stripNumbering(line));
     if (!q.text) continue;
-    out.push({ text: q.text, section, maxLimit: q.maxLimit, limitUnit: q.limitUnit, type: looksLikeUpload(q.text, section, !!q.maxLimit) ? 'upload' : 'text' });
+    const type = looksLikeUpload(q.text, section, !!q.maxLimit) ? 'upload' : looksLikeNumber(q.text, !!q.maxLimit) ? 'number' : 'text';
+    out.push({
+      text: q.text,
+      section,
+      maxLimit: type === 'text' ? q.maxLimit : null,
+      limitUnit: q.limitUnit,
+      type,
+      numberUnit: type === 'number' ? numberUnitFor(q.text) : 'number',
+    });
   }
   return out;
 }

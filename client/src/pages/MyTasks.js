@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { Badge, Button, Card, EmptyState, ErrorBlock, Loading, PageHeader, Textarea, useConfirm } from '../components/ui';
-import { dueLabel, limitCheck, questionStatus } from '../lib/format';
+import { Badge, Button, Card, EmptyState, ErrorBlock, Input, Loading, PageHeader, Textarea, useConfirm } from '../components/ui';
+import { NUMBER_UNITS, dueLabel, formatNumberAnswer, limitCheck, numberUnit, parseNumberAnswer, questionStatus } from '../lib/format';
 import SimilarAnswers from '../components/SimilarAnswers';
 import DraftAnswer from '../components/DraftAnswer';
 import Placeholders from '../components/Placeholders';
@@ -37,6 +37,10 @@ function TaskCard({ q, project, onSaved }) {
   const [saving, setSaving] = useState(false);
   const dirty = answer !== (q.answer || '');
   const lc = limitCheck(answer, q.maxLimit, q.limitUnit);
+  const isNumber = q.type === 'number';
+  const unit = NUMBER_UNITS[numberUnit(q.numberUnit)];
+  const numParsed = parseNumberAnswer(answer);
+  const numBad = isNumber && !numParsed.ok;
   const st = questionStatus(q);
   // Every task on this page renders its answer box at once, so claiming on render would lock a
   // dozen questions the moment the page loads. The claim waits until someone puts the cursor in
@@ -55,7 +59,8 @@ function TaskCard({ q, project, onSaved }) {
   // carries the version this person loaded, so the server can refuse one that would bury an
   // answer written while they were typing.
   const save = async (status, force = false) => {
-    if (status === 'submitted' && !answer.trim()) { toast.error('Write an answer before submitting.'); return; }
+    if (status === 'submitted' && !answer.trim()) { toast.error(isNumber ? 'Enter the number before submitting.' : 'Write an answer before submitting.'); return; }
+    if (isNumber && !parseNumberAnswer(answer).ok) { toast.error('This question takes a number. Enter just the figure, like 50000 or 12.5.'); return; }
     // Nothing the assistant wrote gets stored until the person saving it has read it and says
     // every statement in it is true. Asked once per wording: confirm, keep editing, and the next
     // save asks again, because the sentence that needed checking may be the one that changed.
@@ -98,21 +103,34 @@ function TaskCard({ q, project, onSaved }) {
         <Badge tone={st.tone}>{st.label}</Badge>
       </div>
       <div className="q-meta">
-        {q.maxLimit ? <span>Limit: {q.maxLimit} {lc.unit}</span> : <span>No limit</span>}
+        {isNumber ? <span>{unit.asks}</span> : q.maxLimit ? <span>Limit: {q.maxLimit} {lc.unit}</span> : <span>No limit</span>}
       </div>
       <LockedNotice lockedBy={lock.blockedBy} />
-      {!lockedOut && q.status !== 'submitted' && <SimilarAnswers questionId={q.id} onUse={(text) => { setAnswer(a => a.trim() ? `${a}\n\n${text}` : text); toast.success('Added to your draft. Edit it, then save or submit.'); }} />}
-      <Textarea ref={answerRef} className="mt-2" rows={5} value={answer} onChange={e => { setAnswer(e.target.value); lock.touch(); }} onFocus={() => { setEngaged(true); lock.touch(); }} onBlur={() => { if (!dirty) lock.release(); }} readOnly={readOnly} placeholder={lockedOut ? 'Read-only while someone else is writing.' : settled ? 'Submitted. Reopen it to make changes.' : 'Write your answer here…'} />
-      <div className={`count-hint ${lc.over ? 'over' : lc.limit ? 'ok' : ''}`}>{lc.count} {lc.unit}{lc.limit ? ` of ${lc.limit}` : ''}{lc.over ? ' · over the limit' : ''}</div>
-      {!lockedOut && <Placeholders text={answer} onChange={setAnswer} onLocate={locate} projectId={project?.id} />}
+      {!isNumber && !lockedOut && q.status !== 'submitted' && <SimilarAnswers questionId={q.id} onUse={(text) => { setAnswer(a => a.trim() ? `${a}\n\n${text}` : text); toast.success('Added to your draft. Edit it, then save or submit.'); }} />}
+      {isNumber ? (
+        <>
+          <div className="row mt-2" style={{ alignItems: 'center' }}>
+            {unit.prefix && <span className="strong">{unit.prefix}</span>}
+            <Input ref={answerRef} inputMode="decimal" style={{ maxWidth: 220 }} value={answer} onChange={e => { setAnswer(e.target.value); lock.touch(); }} onFocus={() => { setEngaged(true); lock.touch(); }} onBlur={() => { if (!dirty) lock.release(); }} readOnly={readOnly} placeholder={lockedOut ? 'Read-only while someone else is writing.' : settled ? 'Submitted. Reopen it to change it.' : unit.hint} />
+            {unit.suffix && <span className="strong">{unit.suffix}</span>}
+          </div>
+          <div className={`count-hint ${numBad ? 'over' : ''}`}>{numBad ? 'Just the figure, like 50000 or 12.5.' : numParsed.empty ? 'No number yet.' : `Reads as ${formatNumberAnswer(answer, q.numberUnit)}`}</div>
+        </>
+      ) : (
+        <>
+          <Textarea ref={answerRef} className="mt-2" rows={5} value={answer} onChange={e => { setAnswer(e.target.value); lock.touch(); }} onFocus={() => { setEngaged(true); lock.touch(); }} onBlur={() => { if (!dirty) lock.release(); }} readOnly={readOnly} placeholder={lockedOut ? 'Read-only while someone else is writing.' : settled ? 'Submitted. Reopen it to make changes.' : 'Write your answer here…'} />
+          <div className={`count-hint ${lc.over ? 'over' : lc.limit ? 'ok' : ''}`}>{lc.count} {lc.unit}{lc.limit ? ` of ${lc.limit}` : ''}{lc.over ? ' · over the limit' : ''}</div>
+          {!lockedOut && <Placeholders text={answer} onChange={setAnswer} onLocate={locate} projectId={project?.id} />}
+        </>
+      )}
       <div className="row mt-1" style={{ justifyContent: 'flex-end' }}>
-        {!settled && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} onAssisted={() => setAiAssisted(true)} disabled={saving} />}
+        {!settled && !isNumber && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} onAssisted={() => setAiAssisted(true)} disabled={saving} />}
         {settled ? (
           <Button variant="secondary" size="sm" onClick={() => save('in-progress')} loading={saving} disabled={lockedOut}>Reopen to edit</Button>
         ) : (
           <>
-            <Button variant="secondary" size="sm" onClick={() => save()} loading={saving} disabled={lockedOut || (!dirty && q.status !== 'pending')}>Save draft</Button>
-            <Button size="sm" onClick={() => save('submitted')} loading={saving} disabled={lockedOut}>Submit answer</Button>
+            <Button variant="secondary" size="sm" onClick={() => save()} loading={saving} disabled={lockedOut || numBad || (!dirty && q.status !== 'pending')}>Save draft</Button>
+            <Button size="sm" onClick={() => save('submitted')} loading={saving} disabled={lockedOut || numBad}>Submit answer</Button>
           </>
         )}
       </div>

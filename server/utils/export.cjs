@@ -1,5 +1,6 @@
 // Builds PDF and DOCX versions of a project's merged narrative.
 const PDFDocument = require('pdfkit');
+const { formatNumberAnswer } = require('./numbers.cjs');
 
 // pdfkit reaches its standard-font metrics through `#standard-fonts/*` subpath imports, which
 // Vercel's file tracer cannot follow, so they were left out of the deployed bundle and every
@@ -75,7 +76,11 @@ function sections(project) {
     out.push({
       n: i + 1,
       question: String(q.text == null ? '' : q.text),
-      answer: q.type === 'upload' ? (q.file ? `[Attachment: ${q.file.filename}]` : '[Attachment not uploaded yet]') : (String(q.answer == null ? '' : q.answer).trim() || '[No answer provided]'),
+      answer: q.type === 'upload'
+        ? (q.file ? `[Attachment: ${q.file.filename}]` : '[Attachment not uploaded yet]')
+        : q.type === 'number'
+          ? (formatNumberAnswer(q.answer, q.numberUnit) || '[No answer provided]')
+          : (String(q.answer == null ? '' : q.answer).trim() || '[No answer provided]'),
     });
   });
   return out;

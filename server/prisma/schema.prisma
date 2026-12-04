@@ -278,8 +278,11 @@ model Question {
   projectId      String
   text           String
   section        String?
-  type           String                  @default("text") // text | upload
+  type           String                  @default("text") // text | upload | number
   fileId         String?
+  // For a number question: how the figure reads back. Display only -- `answer` always holds
+  // plain digits, so the stored value stays comparable whatever unit it is shown in.
+  numberUnit     String?
   assignedToId   String?
   // Who currently has this question open to write in, and when they last said so. The lock is
   // advisory and expires (see QUESTION_LOCK_MS) so a closed laptop does not hold a question

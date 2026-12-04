@@ -38,7 +38,9 @@ export function Field({ label, hint, error, children, htmlFor }) {
   );
 }
 
-export function Input({ className = '', ...props }) { return <input className={`input ${className}`} {...props} />; }
+export const Input = React.forwardRef(function Input({ className = '', ...props }, ref) {
+  return <input ref={ref} className={`input ${className}`} {...props} />;
+});
 // Forwards its ref so callers can put the cursor on a specific bit of text — used to point
 // at a placeholder in an answer rather than making the writer hunt for it.
 export const Textarea = React.forwardRef(function Textarea({ className = '', ...props }, ref) {

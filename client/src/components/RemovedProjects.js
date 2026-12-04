@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api';
 import { useToast } from '../context/ToastContext';
 import { Button, Card, useConfirm } from './ui';
-import { formatDate } from '../lib/format';
+import { formatNumberAnswer, formatDate } from '../lib/format';
 
 // Settings → Removed: projects taken off the portal. Their text stays here until restored or deleted for good.
 export default function RemovedProjects({ isAdmin }) {
@@ -54,7 +54,7 @@ export default function RemovedProjects({ isAdmin }) {
                 <div key={q.id} className="mb-2">
                   {q.section && (i === 0 || p.questions[i - 1].section !== q.section) && <div className="tiny strong" style={{ color: 'var(--green-dark)', marginTop: 8 }}>{q.section}</div>}
                   <div className="small strong">{i + 1}. {q.text}</div>
-                  <div className="small pre-wrap muted">{q.type === 'upload' ? (q.answer || 'Not uploaded.') : (q.answer || 'No answer.')}</div>
+                  <div className="small pre-wrap muted">{q.type === 'upload' ? (q.answer || 'Not uploaded.') : q.type === 'number' ? (formatNumberAnswer(q.answer, q.numberUnit) || 'No number.') : (q.answer || 'No answer.')}</div>
                 </div>
               ))}
               {p.narrative?.content && <details className="mt-2"><summary className="small" style={{ cursor: 'pointer', color: 'var(--indigo)' }}>Merged narrative</summary><div className="small pre-wrap mt-1">{p.narrative.content}</div></details>}

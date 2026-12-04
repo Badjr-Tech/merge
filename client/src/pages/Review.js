@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import useSeo from '../lib/seo';
 import { Badge, Button, Card, Field, Input, Loading, Textarea } from '../components/ui';
-import { formatDate, formatDateTime } from '../lib/format';
+import { formatDate, formatDateTime, formatNumberAnswer } from '../lib/format';
 import logo from '../logo';
 
 
@@ -84,7 +84,7 @@ export default function Review() {
         {data.questions.map((q, i) => (
           <div key={q.id} className="review-section">
             <h3>{i + 1}. {q.text}</h3>
-            <div className="pre-wrap">{q.answer || <span className="faint">[No answer yet]</span>}</div>
+            <div className="pre-wrap">{q.answer ? (q.type === 'number' ? <strong>{formatNumberAnswer(q.answer, q.numberUnit)}</strong> : q.answer) : <span className="faint">[No answer yet]</span>}</div>
             {notesFor(q.id).map(n => <div key={n.id} className="review-note"><strong>{n.reviewerName || 'Reviewer'}:</strong> <span className="pre-wrap">{n.body}</span></div>)}
             <NoteBox label="Add a note on this section" onSave={(b) => addNote(q.id, b)} disabled={responded} />
           </div>

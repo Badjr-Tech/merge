@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Paperclip } from 'lucide-react';
+import { Hash, Paperclip } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -15,13 +15,13 @@ import useQuestionLock from '../lib/useQuestionLock';
 import NotesDrawer from '../components/NotesDrawer';
 import { usePlan } from '../context/PlanContext';
 import { FEATURE_COPY } from '../components/Upgrade';
-import { displayName, dueLabel, formatDate, formatDateTime, limitCheck, projectProgress, projectStatus, questionStatus, googleCalendarUrl } from '../lib/format';
+import { NUMBER_UNITS, displayName, dueLabel, formatDate, formatDateTime, formatNumberAnswer, limitCheck, numberUnit, parseNumberAnswer, projectProgress, projectStatus, questionStatus, googleCalendarUrl } from '../lib/format';
 
 function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, writerMode, reviewNotes = [], onResolveNote, initiallyOpen = false }) {
   const toast = useToast();
   const [open, setOpen] = useState(initiallyOpen);
   const [editing, setEditing] = useState(false);
-  const [edit, setEdit] = useState({ text: q.text, section: q.section || '', type: q.type || 'text', assignedToId: q.assignedToId || '', maxLimit: q.maxLimit || '', limitUnit: q.limitUnit || 'words' });
+  const [edit, setEdit] = useState({ text: q.text, section: q.section || '', type: q.type || 'text', assignedToId: q.assignedToId || '', maxLimit: q.maxLimit || '', limitUnit: q.limitUnit || 'words', numberUnit: numberUnit(q.numberUnit) });
   const [answer, setAnswer] = useState(q.answer || '');
   const answerRef = React.useRef();
   // Puts the cursor on the placeholder in the answer box, so "where is it" stops being a hunt.
@@ -35,6 +35,9 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
     el.blur(); el.focus();
   };
   const isUpload = q.type === 'upload';
+  const isNumber = q.type === 'number';
+  const numParsed = parseNumberAnswer(answer);
+  const numBad = isNumber && !numParsed.ok;
   const [files, setFiles] = useState(null);
   const [fileId, setFileId] = useState(q.fileId || '');
   const [saving, setSaving] = useState(false);
@@ -83,7 +86,7 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
   const saveDetails = async () => {
     setSaving(true);
     try {
-      await api.put(`/api/projects/questions/${q.id}/details`, { text: edit.text, section: edit.section || null, type: edit.type, assignedToId: edit.assignedToId || null, maxLimit: edit.type === 'upload' ? null : (edit.maxLimit || null), limitUnit: edit.limitUnit });
+      await api.put(`/api/projects/questions/${q.id}/details`, { text: edit.text, section: edit.section || null, type: edit.type, assignedToId: edit.assignedToId || null, maxLimit: edit.type === 'text' ? (edit.maxLimit || null) : null, limitUnit: edit.limitUnit, numberUnit: edit.numberUnit });
       toast.success('Question updated.');
       setEditing(false);
       onChanged();
@@ -94,7 +97,8 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
   // the person's own text wins. Everything else sends what they loaded, so the server can refuse
   // a save that would bury an answer written while they were typing.
   const saveAnswer = async (status, force = false) => {
-    if (status === 'submitted' && !answer.trim()) { toast.error('Write an answer before submitting.'); return; }
+    if (status === 'submitted' && !answer.trim()) { toast.error(isNumber ? 'Enter the number before submitting.' : 'Write an answer before submitting.'); return; }
+    if (isNumber && !parseNumberAnswer(answer).ok) { toast.error('This question takes a number. Enter just the figure, like 50000 or 12.5.'); return; }
     // An answer the assistant wrote is not stored until the person saving it has read it and
     // says every statement in it is true. Asked again whenever the wording changes, since the
     // sentence that needed checking may be the one that moved.
@@ -148,7 +152,7 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
       {confirmDialog}
       <div className="row-between" style={{ cursor: 'pointer' }} onClick={() => setOpen(o => !o)}>
         <div className="grow">
-          <div className="q-text">{isUpload && <span className="q-type-tag" title="Upload a file"><Paperclip size={13} strokeWidth={1.8} aria-hidden="true" /></span>}{q.text}</div>
+          <div className="q-text">{isUpload && <span className="q-type-tag" title="Upload a file"><Paperclip size={13} strokeWidth={1.8} aria-hidden="true" /></span>}{isNumber && <span className="q-type-tag" title="A number"><Hash size={13} strokeWidth={1.8} aria-hidden="true" /></span>}{q.text}</div>
           <div className="q-meta">
             {!writerMode && (canManage ? (
               <span className="row" onClick={e => e.stopPropagation()}>
@@ -160,8 +164,9 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
               </span>
             ) : <span className="row"><Avatar user={q.assignedTo} size="sm" /> {displayName(q.assignedTo)}</span>)}
             {isUpload && <span>· {q.file ? <a href={`${api.defaults.baseURL}/api/files/${q.file.id}?token=${encodeURIComponent(localStorage.getItem('token') || '')}`} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{q.file.filename}</a> : 'File needed'}</span>}
-            {!isUpload && q.maxLimit ? <span>· {q.maxLimit} {(q.limitUnit || 'words').startsWith('char') ? 'characters' : 'words'} max</span> : null}
-            {!isUpload && q.answer && <span className={lc.over ? 'strong' : ''} style={{ color: lc.over ? 'var(--danger)' : undefined }}>· {limitCheck(q.answer, q.maxLimit, q.limitUnit).count} {lc.unit}{lc.over ? ' (over)' : ''}</span>}
+            {!isUpload && !isNumber && q.maxLimit ? <span>· {q.maxLimit} {(q.limitUnit || 'words').startsWith('char') ? 'characters' : 'words'} max</span> : null}
+            {isNumber && <span>· {q.answer ? <strong>{formatNumberAnswer(q.answer, q.numberUnit)}</strong> : NUMBER_UNITS[numberUnit(q.numberUnit)].short}</span>}
+            {!isUpload && !isNumber && q.answer && <span className={lc.over ? 'strong' : ''} style={{ color: lc.over ? 'var(--danger)' : undefined }}>· {limitCheck(q.answer, q.maxLimit, q.limitUnit).count} {lc.unit}{lc.over ? ' (over)' : ''}</span>}
           </div>
         </div>
         <div className="row">{reviewNotes.filter(n => !n.resolved).length > 0 && <Badge tone="danger">{reviewNotes.filter(n => !n.resolved).length} note{reviewNotes.filter(n => !n.resolved).length === 1 ? '' : 's'} to read</Badge>}{writerMode ? (q.answer ? <Badge tone="green">Answered</Badge> : <Badge tone="gray">Empty</Badge>) : <Badge tone={st.tone}>{st.label}</Badge>}<span className="muted">{open ? '▴' : '▾'}</span></div>
@@ -202,6 +207,32 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
                 <span className="faint small">Not uploaded yet.</span>
               )}
             </div>
+          ) : isNumber ? (
+            canAnswer ? (
+              <>
+                <LockedNotice lockedBy={lock.blockedBy} />
+                {/* One figure, one line. A textarea here invited "about $50k, see budget" into a
+                    box the funder reads as a number. */}
+                <div className="row" style={{ alignItems: 'center' }}>
+                  {NUMBER_UNITS[numberUnit(q.numberUnit)].prefix && <span className="strong">{NUMBER_UNITS[numberUnit(q.numberUnit)].prefix}</span>}
+                  <Input
+                    ref={answerRef}
+                    inputMode="decimal"
+                    style={{ maxWidth: 220 }}
+                    value={answer}
+                    onChange={e => { setAnswer(e.target.value); lock.touch(); }}
+                    onFocus={() => { setEngaged(true); lock.touch(); }}
+                    onBlur={() => { if (answer === (q.answer || '')) lock.release(); }}
+                    readOnly={lockedOut || (!writerMode && q.status === 'submitted')}
+                    placeholder={NUMBER_UNITS[numberUnit(q.numberUnit)].hint}
+                  />
+                  {NUMBER_UNITS[numberUnit(q.numberUnit)].suffix && <span className="strong">{NUMBER_UNITS[numberUnit(q.numberUnit)].suffix}</span>}
+                </div>
+                <div className={`count-hint ${numBad ? 'over' : ''}`}>{numBad ? 'Just the figure, like 50000 or 12.5.' : numParsed.empty ? 'No number yet.' : `Reads as ${formatNumberAnswer(answer, q.numberUnit)}`}</div>
+              </>
+            ) : (
+              <div className="q-answer">{q.answer ? formatNumberAnswer(q.answer, q.numberUnit) : <span className="faint">No number yet.</span>}</div>
+            )
           ) : canAnswer ? (
             <>
               <LockedNotice lockedBy={lock.blockedBy} />
@@ -222,16 +253,16 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
             <div className="tiny faint mt-1">Written with Merge's help. Nobody has confirmed it as accurate yet.</div>
           )}
           <div className="row wrap mt-2" style={{ justifyContent: 'flex-end' }}>
-            {canAnswer && !isUpload && q.status !== 'submitted' && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} onAssisted={() => setAiAssisted(true)} disabled={saving} />}
+            {canAnswer && !isUpload && !isNumber && q.status !== 'submitted' && !lockedOut && <DraftAnswer questionId={q.id} currentAnswer={answer} onDraft={setAnswer} onAssisted={() => setAiAssisted(true)} disabled={saving} />}
             {canManage && <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>Edit question</Button>}
             {isAdmin && <Button variant="danger" size="sm" onClick={remove}>Delete</Button>}
-            {canAnswer && !isUpload && writerMode && <Button size="sm" onClick={() => saveAnswer()} loading={saving} disabled={lockedOut}>Save</Button>}
+            {canAnswer && !isUpload && writerMode && <Button size="sm" onClick={() => saveAnswer()} loading={saving} disabled={lockedOut || numBad}>Save</Button>}
             {canAnswer && !isUpload && !writerMode && (q.status === 'submitted' ? (
               <Button variant="secondary" size="sm" onClick={() => saveAnswer('in-progress')} loading={saving} disabled={lockedOut}>Reopen to edit</Button>
             ) : (
               <>
-                <Button variant="secondary" size="sm" onClick={() => saveAnswer()} loading={saving} disabled={lockedOut}>Save</Button>
-                <Button size="sm" onClick={() => saveAnswer('submitted')} loading={saving} disabled={lockedOut}>Submit</Button>
+                <Button variant="secondary" size="sm" onClick={() => saveAnswer()} loading={saving} disabled={lockedOut || numBad}>Save</Button>
+                <Button size="sm" onClick={() => saveAnswer('submitted')} loading={saving} disabled={lockedOut || numBad}>Submit</Button>
               </>
             ))}
           </div>
@@ -253,20 +284,25 @@ function QuestionRow({ q, project, users, canManage, isAdmin, me, onChanged, wri
           <Field label={edit.type === 'upload' ? 'Document' : 'Question'}><Textarea rows={2} value={edit.text} onChange={e => setEdit({ ...edit, text: e.target.value })} /></Field>
           <div className="grid-2 mb-2">
             <Field label="Section" hint="Optional heading this belongs under"><Input className="input-sm" value={edit.section} onChange={e => setEdit({ ...edit, section: e.target.value })} placeholder="e.g. Statement of Need" /></Field>
-            <Field label="Type"><Select className="select-sm" value={edit.type} onChange={e => setEdit({ ...edit, type: e.target.value })}><option value="text">Written answer</option><option value="upload">Upload a file</option></Select></Field>
+            <Field label="Type"><Select className="select-sm" value={edit.type} onChange={e => setEdit({ ...edit, type: e.target.value })}><option value="text">Written answer</option><option value="number">A number</option><option value="upload">Upload a file</option></Select></Field>
           </div>
           <div className="row wrap">
             {!writerMode && <Select className="select-sm" value={edit.assignedToId} onChange={e => setEdit({ ...edit, assignedToId: e.target.value })} style={{ maxWidth: 220 }}>
               <option value="">Unassigned</option>
               {users.map(u => <option key={u.id} value={u.id}>{displayName(u)}</option>)}
             </Select>}
-            {edit.type !== 'upload' && <>
+            {edit.type === 'text' && <>
               <Input className="input-sm" type="number" min="0" placeholder="Limit" value={edit.maxLimit} onChange={e => setEdit({ ...edit, maxLimit: e.target.value })} style={{ width: 90 }} />
               <Select className="select-sm" value={edit.limitUnit} onChange={e => setEdit({ ...edit, limitUnit: e.target.value })} style={{ width: 130 }}>
                 <option value="words">words</option>
                 <option value="characters">characters</option>
               </Select>
             </>}
+            {edit.type === 'number' && (
+              <Select className="select-sm" value={edit.numberUnit} onChange={e => setEdit({ ...edit, numberUnit: e.target.value })} style={{ width: 170 }} aria-label="What the number is">
+                {Object.entries(NUMBER_UNITS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+              </Select>
+            )}
           </div>
           <div className="form-actions">
             <Button variant="secondary" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
@@ -310,7 +346,7 @@ export default function ProjectDetail() {
   const [angleErr, setAngleErr] = useState('');
   const [edit, setEdit] = useState({});
   const [addOpen, setAddOpen] = useState(false);
-  const [newQ, setNewQ] = useState({ text: '', section: '', type: 'text', assignedToId: '', maxLimit: '', limitUnit: 'words' });
+  const [newQ, setNewQ] = useState({ text: '', section: '', type: 'text', assignedToId: '', maxLimit: '', limitUnit: 'words', numberUnit: 'number' });
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [approverId, setApproverId] = useState('');
   const [secondApproverId, setSecondApproverId] = useState('');
@@ -379,8 +415,8 @@ export default function ProjectDetail() {
     if (!newQ.text.trim()) return;
     setBusy(true);
     try {
-      await api.post(`/api/projects/${id}/questions`, { text: newQ.text, section: newQ.section || null, type: newQ.type, assignedToId: newQ.assignedToId || null, maxLimit: newQ.type === 'upload' ? null : (newQ.maxLimit || null), limitUnit: newQ.limitUnit });
-      toast.success('Question added.'); setAddOpen(false); setNewQ({ text: '', section: '', type: 'text', assignedToId: '', maxLimit: '', limitUnit: 'words' }); load();
+      await api.post(`/api/projects/${id}/questions`, { text: newQ.text, section: newQ.section || null, type: newQ.type, assignedToId: newQ.assignedToId || null, maxLimit: newQ.type === 'text' ? (newQ.maxLimit || null) : null, limitUnit: newQ.limitUnit, numberUnit: newQ.numberUnit });
+      toast.success('Question added.'); setAddOpen(false); setNewQ({ text: '', section: '', type: 'text', assignedToId: '', maxLimit: '', limitUnit: 'words', numberUnit: 'number' }); load();
     } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
   };
   const requestApproval = async () => {
@@ -641,12 +677,17 @@ export default function ProjectDetail() {
       </Modal>
 
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add a question" footer={<><Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={addQuestion} loading={busy} disabled={!newQ.text.trim()}>Add question</Button></>}>
-        <Field label={newQ.type === 'upload' ? 'Document to upload' : 'Question'}><Textarea rows={3} value={newQ.text} onChange={e => setNewQ({ ...newQ, text: e.target.value })} autoFocus placeholder={newQ.type === 'upload' ? 'e.g. IRS determination letter' : ''} /></Field>
+        <Field label={newQ.type === 'upload' ? 'Document to upload' : 'Question'}><Textarea rows={3} value={newQ.text} onChange={e => setNewQ({ ...newQ, text: e.target.value })} autoFocus placeholder={newQ.type === 'upload' ? 'e.g. IRS determination letter' : newQ.type === 'number' ? 'e.g. Total amount requested' : ''} /></Field>
         <div className="grid-2">
-          <Field label="Type"><Select value={newQ.type} onChange={e => setNewQ({ ...newQ, type: e.target.value })}><option value="text">Written answer</option><option value="upload">Upload a file</option></Select></Field>
+          <Field label="Type"><Select value={newQ.type} onChange={e => setNewQ({ ...newQ, type: e.target.value })}><option value="text">Written answer</option><option value="number">A number</option><option value="upload">Upload a file</option></Select></Field>
           <Field label="Section" hint="Optional"><Select value={newQ.section} onChange={e => setNewQ({ ...newQ, section: e.target.value })}><option value="">None</option>{[...new Set(project.questions.map(x => x.section).filter(Boolean))].map(sec => <option key={sec} value={sec}>{sec}</option>)}</Select></Field>
           {!writerMode && <Field label="Assign to"><Select value={newQ.assignedToId} onChange={e => setNewQ({ ...newQ, assignedToId: e.target.value })}><option value="">Unassigned</option>{users.map(u => <option key={u.id} value={u.id}>{displayName(u)}</option>)}</Select></Field>}
-          {newQ.type !== 'upload' && <Field label="Limit"><div className="row"><Input type="number" min="0" value={newQ.maxLimit} onChange={e => setNewQ({ ...newQ, maxLimit: e.target.value })} placeholder="None" /><Select value={newQ.limitUnit} onChange={e => setNewQ({ ...newQ, limitUnit: e.target.value })}><option value="words">words</option><option value="characters">characters</option></Select></div></Field>}
+          {newQ.type === 'number' && <Field label="What the number is" hint="Only changes how it reads back.">
+            <Select value={newQ.numberUnit} onChange={e => setNewQ({ ...newQ, numberUnit: e.target.value })}>
+              {Object.entries(NUMBER_UNITS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            </Select>
+          </Field>}
+          {newQ.type === 'text' && <Field label="Limit"><div className="row"><Input type="number" min="0" value={newQ.maxLimit} onChange={e => setNewQ({ ...newQ, maxLimit: e.target.value })} placeholder="None" /><Select value={newQ.limitUnit} onChange={e => setNewQ({ ...newQ, limitUnit: e.target.value })}><option value="words">words</option><option value="characters">characters</option></Select></div></Field>}
         </div>
       </Modal>
 

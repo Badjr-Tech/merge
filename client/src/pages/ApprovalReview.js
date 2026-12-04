@@ -8,7 +8,7 @@ import { Badge, Button, Card, ErrorBlock, Field, Loading, Textarea, useConfirm }
 import { ConflictModal, LockedNotice } from '../components/AnswerLock';
 import UpgradeGate from '../components/Upgrade';
 import useQuestionLock from '../lib/useQuestionLock';
-import { displayName, formatDate, formatDateTime, wordCount } from '../lib/format';
+import { displayName, formatDate, formatDateTime, formatNumberAnswer, wordCount } from '../lib/format';
 
 // The approver's own view of a proposal. Sending them to the project page put them in the
 // writers' workspace -- progress bars, assignment controls, one collapsed question at a time --
@@ -152,6 +152,7 @@ function Section({ q, index, notes, meId, onAddNote, onSaveNote, onChanged }) {
   };
 
   const isUpload = q.type === 'upload';
+  const isNumber = q.type === 'number';
   const unanswered = !q.answer || !q.answer.trim();
 
   return (
@@ -161,7 +162,7 @@ function Section({ q, index, notes, meId, onAddNote, onSaveNote, onChanged }) {
         <h3 className="grow mb-0">{index + 1}. {q.text}</h3>
         <div className="row tiny muted" style={{ flexShrink: 0, alignItems: 'center' }}>
           {q.assignedTo && <span>{displayName(q.assignedTo)}</span>}
-          {!unanswered && !isUpload && <span>{wordCount(q.answer)} words</span>}
+          {!unanswered && !isUpload && !isNumber && <span>{wordCount(q.answer)} words</span>}
         </div>
       </div>
 
@@ -178,6 +179,10 @@ function Section({ q, index, notes, meId, onAddNote, onSaveNote, onChanged }) {
         <div className="review-answer">
           {q.file ? <span><Paperclip size={14} /> {q.file.filename}</span> : <span className="faint">[Nothing uploaded yet]</span>}
         </div>
+      ) : isNumber ? (
+        <div className="review-answer">
+          {unanswered ? <span className="faint">[No number yet]</span> : <strong>{formatNumberAnswer(q.answer, q.numberUnit)}</strong>}
+        </div>
       ) : (
         <div ref={bodyRef} className="pre-wrap review-answer" onMouseUp={captureSelection}>
           {unanswered ? <span className="faint">[No answer yet]</span> : q.answer}
@@ -187,9 +192,9 @@ function Section({ q, index, notes, meId, onAddNote, onSaveNote, onChanged }) {
       {!editing && (
         <>
           <div className="row mt-1">
-            {!isUpload && <button type="button" className="link-button small" onClick={() => setEditing(true)}><Pencil size={14} /> Edit this answer</button>}
+            {!isUpload && !isNumber && <button type="button" className="link-button small" onClick={() => setEditing(true)}><Pencil size={14} /> Edit this answer</button>}
             {!noteOpen && <button type="button" className="link-button small" onClick={() => setNoteOpen(true)}><MessageSquarePlus size={14} /> Add a note</button>}
-            {!isUpload && !noteOpen && !unanswered && <span className="tiny faint">Select a sentence to quote it in a note.</span>}
+            {!isUpload && !isNumber && !noteOpen && !unanswered && <span className="tiny faint">Select a sentence to quote it in a note.</span>}
           </div>
           <NoteComposer open={noteOpen} setOpen={setNoteOpen} quote={quote} onClear={() => setQuote('')} onSave={(body, qt) => onAddNote(q.id, body, qt)} />
         </>

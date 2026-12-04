@@ -65,6 +65,45 @@ export function wordCount(text) {
 
 export function charCount(text) { return text ? text.length : 0; }
 
+// ---- Number questions ----------------------------------------------------------------------
+//
+// Some funder questions want one figure: amount requested, total budget, people served, a
+// percentage. The stored answer is always plain digits; the unit is how it reads back. Kept in
+// step with server/utils/numbers.cjs, which enforces the same rule on the way in.
+
+export const NUMBER_UNITS = {
+  number: { label: 'Just a number', prefix: '', suffix: '', hint: 'e.g. 4200', asks: 'Asks for one number', short: 'A number' },
+  dollars: { label: 'Dollars', prefix: '$', suffix: '', hint: 'e.g. 50000', asks: 'Asks for a dollar amount', short: 'A dollar amount' },
+  percent: { label: 'Percent', prefix: '', suffix: '%', hint: 'e.g. 12.5', asks: 'Asks for a percentage', short: 'A percentage' },
+};
+
+export function numberUnit(unit) { return NUMBER_UNITS[unit] ? unit : 'number'; }
+
+export function parseNumberAnswer(raw) {
+  const s = String(raw == null ? '' : raw).trim();
+  if (!s) return { ok: true, empty: true, value: null, text: '' };
+  const cleaned = s.replace(/[$,\s%]/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return { ok: false, empty: false, value: null, text: s };
+  return { ok: true, empty: false, value: Number(cleaned), text: cleaned };
+}
+
+// Anything that will not parse is shown as it was stored rather than hidden: an answer written
+// before its question became a number question still has to be readable.
+export function formatNumberAnswer(raw, unit) {
+  const p = parseNumberAnswer(raw);
+  if (!p.ok) return String(raw == null ? '' : raw);
+  if (p.empty) return '';
+  const u = NUMBER_UNITS[numberUnit(unit)];
+  return `${u.prefix}${p.value.toLocaleString('en-US', { maximumFractionDigits: 2 })}${u.suffix}`;
+}
+
+// What a question's answer looks like to a reader, whatever type it is.
+export function answerText(q) {
+  if (!q) return '';
+  if (q.type === 'number') return formatNumberAnswer(q.answer, q.numberUnit);
+  return String(q.answer == null ? '' : q.answer);
+}
+
 export function limitCheck(answer, maxLimit, limitUnit) {
   const limit = Number(maxLimit) || 0;
   const unit = (limitUnit || '').startsWith('char') ? 'characters' : 'words';

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api';
 import { Badge, Card, EmptyState, ErrorBlock, Loading, PageHeader, Select } from '../components/ui';
-import { limitCheck } from '../lib/format';
+import { answerText, limitCheck } from '../lib/format';
 
 export default function Compliance() {
   const [projects, setProjects] = useState([]);
@@ -14,7 +14,10 @@ export default function Compliance() {
   useEffect(() => { if (!projectId) return; setProject(null); api.get(`/api/projects/${projectId}`).then(r => setProject(r.data)).catch(err => setError(errorMessage(err))); }, [projectId]);
 
   const qs = project?.questions || [];
-  const over = qs.filter(q => limitCheck(q.answer, q.maxLimit, q.limitUnit).over);
+  // An upload and a figure have no word limit, so they can never be over one. Counting them
+  // here would have put "0 / 0 words" badges on half a checklist.
+  const prose = qs.filter(q => q.type !== 'upload' && q.type !== 'number');
+  const over = prose.filter(q => limitCheck(q.answer, q.maxLimit, q.limitUnit).over);
   const unanswered = qs.filter(q => !q.answer);
 
   return (
@@ -37,10 +40,10 @@ export default function Compliance() {
             <Card className="stat"><div className="stat-label">Unanswered</div><div className="stat-value">{unanswered.length}</div></Card>
           </div>
           {qs.length === 0 ? <Card><EmptyState icon="☑" title="No questions in this project" /></Card> : (
-            <div className="stack">{qs.map(q => { const c = limitCheck(q.answer, q.maxLimit, q.limitUnit); return (
-              <Card key={q.id} pad style={{ borderLeft: `4px solid ${!q.answer ? 'var(--gray)' : c.over ? 'var(--danger)' : 'var(--green)'}` }}>
-                <div className="row-between"><div className="q-text">{q.text}</div>{!q.answer ? <Badge tone="gray">No answer</Badge> : c.over ? <Badge tone="danger">Over by {c.count - c.limit} {c.unit}</Badge> : <Badge tone="green">{c.count}{c.limit ? ` / ${c.limit}` : ''} {c.unit}</Badge>}</div>
-                {q.answer && <div className="q-answer small muted" style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{q.answer}</div>}
+            <div className="stack">{qs.map(q => { const c = limitCheck(q.answer, q.maxLimit, q.limitUnit); const measured = q.type !== 'upload' && q.type !== 'number'; return (
+              <Card key={q.id} pad style={{ borderLeft: `4px solid ${!q.answer ? 'var(--gray)' : measured && c.over ? 'var(--danger)' : 'var(--green)'}` }}>
+                <div className="row-between"><div className="q-text">{q.text}</div>{!q.answer ? <Badge tone="gray">{q.type === 'upload' ? 'Not uploaded' : q.type === 'number' ? 'No number' : 'No answer'}</Badge> : !measured ? <Badge tone="green">{q.type === 'upload' ? 'Uploaded' : 'Filled in'}</Badge> : c.over ? <Badge tone="danger">Over by {c.count - c.limit} {c.unit}</Badge> : <Badge tone="green">{c.count}{c.limit ? ` / ${c.limit}` : ''} {c.unit}</Badge>}</div>
+                {q.answer && <div className="q-answer small muted" style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{answerText(q)}</div>}
               </Card>
             ); })}</div>
           )}
