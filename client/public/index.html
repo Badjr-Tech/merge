@@ -16,17 +16,23 @@
     <meta property="og:title" content="Merge · Merge your workspace. Merge your teamwork." />
     <meta property="og:description" content="AI grant-writing software. Turn a funding application into a shared checklist, draft answers with AI that knows your mission, review the proposal like a funder would, and download it as PDF or Word." />
     <meta property="og:url" content="https://www.mergeworkspace.com/" />
-    <meta property="og:image" content="https://www.mergeworkspace.com/img/og.jpg" />
-    <meta property="og:image:alt" content="A nonprofit team reviewing a grant proposal together" />
+    <meta property="og:image" content="https://www.mergeworkspace.com/img/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="Merge: AI grant writing that knows your organization. Ask Merge, draft an answer, AI reviewer, approvals. mergeworkspace.com" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Merge · Merge your workspace. Merge your teamwork." />
     <meta name="twitter:description" content="AI grant-writing software for nonprofits, consultants, and solo grant writers." />
-    <meta name="twitter:image" content="https://www.mergeworkspace.com/img/og.jpg" />
+    <meta name="twitter:image" content="https://www.mergeworkspace.com/img/og.png" />
+    <meta name="twitter:image:alt" content="Merge: AI grant writing that knows your organization." />
 
     <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
     <link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.png?v=2" />
     <link rel="preload" as="image" href="%PUBLIC_URL%/img/merge-logo.png" />
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+    <link rel="alternate" type="text/plain" title="llms.txt (summary for AI assistants)" href="%PUBLIC_URL%/llms.txt" />
+    <link rel="alternate" type="text/plain" title="llms-full.txt (full description for AI assistants)" href="%PUBLIC_URL%/llms-full.txt" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
@@ -105,46 +111,115 @@
     </script>
   </head>
   <body>
-    <!-- Real content for crawlers and readers that do not run JavaScript: without it the page is an
-         empty div, and a site that lists nothing reads as a site that does nothing. -->
+    <!-- Every URL on this site serves this same file, so this block is what a crawler that does
+         not run JavaScript reads whichever page it asks for. It is the whole story on purpose:
+         without it the page is an empty div, and a site that lists nothing reads as a site that
+         does nothing. Keep it in step with llms.txt. -->
     <noscript>
       <h1>Merge: AI grant-writing software</h1>
-      <p>Merge is the shared workspace where nonprofits, consultants and solo grant writers write grant
-        proposals. It turns a funding application into a checklist of questions, each with an owner, a
-        status and the funder's word limit, and merges the answers into one document you can download as
-        PDF or Word.</p>
-      <h2>What the AI does</h2>
+      <p>Merge is the shared workspace where nonprofits, consultants and solo grant writers write
+        grant proposals. It turns a funding application into a checklist of questions, each with an
+        owner, a status and the funder's word limit; drafts answers with AI that has read the
+        organization's mission and programs; reviews the finished proposal the way a funder will;
+        and merges everything into one document you can download as PDF or Word. Merge is built and
+        operated by <a href="https://badjrtech.com">Badjr</a>. Contact: merge@badjrtech.com</p>
+
+      <h2>Who Merge is for</h2>
       <ul>
-        <li><strong>Ask Merge</strong> is a writing assistant that knows your mission, programs, audience,
-          impact and partners, plus the question you are on and its limit.</li>
-        <li><strong>Draft an answer</strong> writes a first draft of one question from your organization
-          profile, your angle for that grant and your past answers, inside the funder's word limit.</li>
-        <li><strong>The AI reviewer</strong> reads your proposal against the funder's website and purpose
-          statement and returns strengths, weaknesses and a prioritized list of fixes.</li>
-        <li><strong>Profile import</strong> reads your website and drafts your mission, programs, who you
-          serve and your impact.</li>
-        <li><strong>The grant summary</strong> gives a short read on the answers written so far and flags
-          ones that contradict each other.</li>
-        <li><strong>Past proposal import</strong> pulls every question and answer out of a finished PDF or
-          Word application so you do not retype years of work.</li>
-        <li>The AI writes a <strong>placeholder</strong> where a statistic belongs instead of inventing one,
-          will not draft an answer to a question that asks for a number, and every AI-assisted answer must
-          be <strong>confirmed as true</strong> by the person saving it. AI requests go to Google's Gemini
-          API under terms that do not use your content for training.</li>
+        <li><strong>Solo grant writers and consultants</strong> — every question, limit and past answer
+          in one place, several client workspaces under one login.</li>
+        <li><strong>Nonprofit development teams</strong> — assign questions to program staff, track
+          progress, route the proposal for formal approval.</li>
+        <li><strong>Anyone answering an RFP</strong> who needs the answers to stay inside their limits
+          and arrive as one document before a deadline.</li>
       </ul>
+
+      <h2>The AI features</h2>
+      <p>Six, each one something the writer chooses to run. Nothing is written in the background.</p>
+      <ul>
+        <li><strong>Ask Merge</strong> — a writing assistant on every page. It knows the organization
+          profile (mission, philosophy, programs, audience, impact, tone), the partners directory, and
+          the open grant including each question, its limit and the current draft.</li>
+        <li><strong>Draft an answer</strong> — writes a first draft of one question from the
+          organization profile, the angle set for that grant and past answers, inside the funder's word
+          limit. A starting point to edit, not a submission.</li>
+        <li><strong>AI reviewer</strong> — reads the proposal against the funder's website and purpose
+          statement and returns strengths, weaknesses and a prioritized list of fixes, saved to the
+          grant's history.</li>
+        <li><strong>Profile import</strong> — reads the organization's website and drafts its mission,
+          programs, who it serves and its impact, so the assistant sounds like them from the first
+          answer.</li>
+        <li><strong>Grant summary</strong> — a short read on the answers written so far, which surfaces
+          two answers that contradict each other before a funder finds them.</li>
+        <li><strong>Past proposal import</strong> — pulls every question and answer out of a finished
+          PDF or Word application, so years of past work reach the answer bank without retyping.</li>
+      </ul>
+
+      <h2>How Merge keeps AI answers honest</h2>
+      <p>A grant application is signed by the organization, not by a model.</p>
+      <ul>
+        <li>Where a statistic belongs, the assistant writes a bracketed placeholder instead of inventing
+          a number, and Merge lists every placeholder for the writer to fill in.</li>
+        <li>An AI-assisted answer cannot be saved until the person saving it confirms they read it and
+          that every statement in it is true. Merge records who confirmed it and when, and clears that
+          confirmation whenever the wording changes. The rule is enforced on the server.</li>
+        <li>A question that asks for a number is never drafted by AI, and only a valid figure saves to it.</li>
+        <li>AI requests go to Google's Gemini API under terms that do not use customer content for
+          training. Proposals are never shared with another workspace.</li>
+      </ul>
+
       <h2>The rest of Merge</h2>
       <ul>
         <li>Assign each question to a teammate and watch progress fill in.</li>
+        <li>Questions can ask for a written answer, a file, or a single number such as the amount
+          requested, the total budget, people served or a percentage.</li>
         <li>Live word and character counts, plus a compliance page showing every answer against its limit.</li>
-        <li>An answer bank that suggests what you wrote for similar questions before.</li>
-        <li>Send for review: a link your director or board member reads and approves with no account.</li>
-        <li>Formal approvals with a full history, a partners directory, a file cabinet and a grant calendar.</li>
+        <li>An answer bank that suggests what was written for similar questions before, with match scores.</li>
+        <li>Send for review: a link a director, board member or client reads and approves with no account
+          and no seat. Available on every plan, including Free.</li>
+        <li>Formal approvals with a full history, a partners directory, a file cabinet, a grant calendar
+          with Google Calendar and .ics export, and per-grant notes.</li>
+        <li>Merge the answers into one narrative, edit it as one piece with version history on paid plans,
+          and download it as PDF or Word.</li>
       </ul>
-      <p>Every new workspace starts with a free 14-day trial. No credit card needed.
-        <a href="https://www.mergeworkspace.com/signup">Start your workspace</a> ·
+
+      <h2>Pricing</h2>
+      <p>Every new workspace starts with a free 14-day trial and no credit card, then moves to Free unless
+        a plan is chosen. Payments by Stripe. Cancel in two clicks from Settings, with access until the end
+        of the period already paid for.</p>
+      <ul>
+        <li><strong>For grant writers:</strong> Free $0 (one grant, no assistant or reviewer), Starter
+          $6.99/month, Premium $21.99/month (adds Ask Merge, the AI reviewer and the editable document),
+          Professional $59.99/month (adds several client workspaces and the highest AI allowances).</li>
+        <li><strong>For organizations:</strong> Free $0, Solo Writer $14.99/month for one person, Small
+          Teams $12.99 per person/month up to 5 people, Large Teams $21.99 per person/month up to 20,
+          Companies $29.99 per person/month with unlimited people, custom branding and priority support.</li>
+        <li><strong>AI allowances:</strong> Premium includes 2,000 Ask Merge messages and 150 drafted
+          answers a month plus one AI review a day on each grant; Professional 4,000 messages and 300
+          drafts plus 5 reviews a day per workspace. Team plans pool a per-seat allowance across the
+          workspace. Extra AI reviews are $1.99.</li>
+        <li><strong>Reviewers never need a seat.</strong> Seats are only for people who write.</li>
+      </ul>
+
+      <h2>Common questions</h2>
+      <p><strong>Does the AI write the answer for me?</strong> It writes a first draft when asked, one
+        question at a time, following the organization profile, the angle for that grant and the funder's
+        word limit. It will not draft an answer to a question that asks for a number.</p>
+      <p><strong>Can it invent facts about my nonprofit?</strong> It is built not to: placeholders instead
+        of invented statistics, and a confirmation from a person before any AI-assisted answer saves.</p>
+      <p><strong>Is my data used to train AI?</strong> No.</p>
+      <p><strong>Can I use Merge without AI?</strong> Yes. Every AI feature is one you choose to run, and
+        the Free plan has no assistant or reviewer at all.</p>
+      <p><strong>Can someone approve a proposal without an account?</strong> Yes, through a review link.</p>
+
+      <p>Written for AI assistants:
+        <a href="https://www.mergeworkspace.com/llms.txt">llms.txt</a> ·
+        <a href="https://www.mergeworkspace.com/llms-full.txt">llms-full.txt</a>.
+        <a href="https://www.mergeworkspace.com/signup">Start a workspace</a> ·
         <a href="https://www.mergeworkspace.com/faq">Help and FAQ</a> ·
-        <a href="https://www.mergeworkspace.com/llms.txt">llms.txt</a></p>
-      <p>This page needs JavaScript to run the app itself.</p>
+        <a href="https://www.mergeworkspace.com/privacy">Privacy</a> ·
+        <a href="https://www.mergeworkspace.com/terms">Terms</a></p>
+      <p>The app itself needs JavaScript to run.</p>
     </noscript>
     <div id="root"></div>
   </body>

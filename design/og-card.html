@@ -1,0 +1,102 @@
+<!doctype html>
+<!--
+  The link card people see when a Merge link is texted, Slacked or posted.
+  Regenerate after a brand or positioning change:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+      --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=1 \
+      --virtual-time-budget=4000 --window-size=1200,630 \
+      --screenshot=client/public/img/og.png design/og-card.html
+
+  Then compress to JPEG if it lands over ~300KB, and keep the dimensions at 1200x630:
+  every platform crops to that ratio and a different one gets letterboxed.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,500..700,50&family=DM+Sans:opsz,wght@9..40,400..700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --cream: #fffcf0;
+    --green: #7fab61;
+    --green-dark: #476c2e;
+    --green-soft: #e9f1e2;
+    --navy: #0b2d65;
+    --text-muted: #6b6b6e;
+    --border: #e4e1d6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 630px; }
+  body {
+    background: var(--cream);
+    font-family: 'DM Sans', system-ui, sans-serif;
+    color: #3b3b3d;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 64px 72px;
+    position: relative;
+    overflow: hidden;
+  }
+  /* A wash of the brand green behind the lower right, so the card is not a white box in a feed. */
+  .wash {
+    position: absolute; right: -160px; bottom: -220px;
+    width: 720px; height: 720px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #e9f1e2 0%, rgba(233,241,226,0.55) 45%, rgba(233,241,226,0) 72%);
+  }
+  .rule { position: absolute; left: 0; top: 0; width: 100%; height: 10px; background: linear-gradient(90deg, var(--navy) 0%, var(--navy) 55%, var(--green) 55%, var(--green) 100%); }
+  header, main, footer { position: relative; }
+  .logo { height: 54px; width: auto; display: block; }
+  h1 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 600;
+    font-size: 66px;
+    line-height: 1.06;
+    letter-spacing: -0.5px;
+    color: var(--navy);
+    max-width: 960px;
+  }
+  h1 em { font-style: italic; color: var(--green-dark); }
+  .lead {
+    margin-top: 22px;
+    font-size: 25px;
+    line-height: 1.42;
+    color: var(--text-muted);
+    max-width: 860px;
+  }
+  .pills { display: flex; gap: 12px; margin-top: 34px; }
+  .pill {
+    font-size: 19px; font-weight: 600; color: var(--green-dark);
+    background: var(--green-soft); border: 1px solid #d5e4c9;
+    padding: 10px 20px; border-radius: 999px; white-space: nowrap;
+  }
+  footer { display: flex; align-items: center; justify-content: space-between; }
+  .domain { font-size: 23px; font-weight: 700; color: var(--navy); letter-spacing: -0.2px; }
+  .by { font-size: 19px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+  <div class="wash"></div>
+  <div class="rule"></div>
+
+  <header><img class="logo" src="../client/public/img/merge-logo.png" alt="Merge" /></header>
+
+  <main>
+    <h1>AI grant writing that<br />knows <em>your organization</em>.</h1>
+    <p class="lead">Split the application into questions, draft each answer inside the funder's word limit, and review the whole proposal the way a funder will.</p>
+    <div class="pills">
+      <span class="pill">Ask Merge</span>
+      <span class="pill">Draft an answer</span>
+      <span class="pill">AI reviewer</span>
+      <span class="pill">Approvals</span>
+    </div>
+  </main>
+
+  <footer>
+    <span class="domain">mergeworkspace.com</span>
+    <span class="by">Free 14-day trial · no credit card</span>
+  </footer>
+</body>
+</html>
