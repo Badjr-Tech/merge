@@ -17,5 +17,13 @@ Allow: /
 Disallow: /app/
 User-agent: Google-Extended
 Allow: /
+User-agent: CCBot
+Allow: /
+Disallow: /app/
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /app/
+
+# Written for AI assistants: https://www.mergeworkspace.com/llms.txt
 
 Sitemap: https://www.mergeworkspace.com/sitemap.xml

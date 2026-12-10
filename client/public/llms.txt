@@ -2,7 +2,7 @@
 
 Slogan: Merge your workspace. Merge your teamwork. Hero: Merge your workspace. Write grants and proposals faster. Get funding easier.
 
-> Merge is grant-writing software for nonprofits, consultants, and solo grant writers. It turns a funding application (RFP) into a checklist of questions, keeps every answer inside its word or character limit, suggests past answers, routes proposals for review or approval, and exports the finished narrative as PDF or Word. Built by Badjr.
+> Merge is AI grant-writing software for nonprofits, consultants, and solo grant writers. It turns a funding application (RFP) into a checklist of questions, drafts answers with an AI assistant that knows the organization's mission and programs, keeps every answer inside its word or character limit, reviews the finished proposal the way a funder would, suggests past answers, routes proposals for review or approval, and exports the narrative as PDF or Word. Built by Badjr.
 
 ## What it does
 - Break an RFP into questions; each question has an owner, a status, and a word/character limit.
@@ -10,9 +10,19 @@ Slogan: Merge your workspace. Merge your teamwork. Hero: Merge your workspace. W
 - Answer bank: every saved answer is searchable; similar past answers are suggested while writing.
 - Send for review (every plan, including Free): email a link; the reviewer reads the proposal, leaves notes on individual sections, and approves or requests changes, with no account. Notes appear inline in the project and the writer is emailed.
 - Team approvals with history (team workspaces).
-- Ask Merge: a writing assistant that knows the organization profile, partners directory, and the open project.
-- AI reviewer: critiques a proposal against a funder's website and purpose statement.
+- Questions come in three kinds: a written answer, a file to upload, or a number (an amount requested, a budget, people served, a percentage), which is validated as a figure and formatted consistently everywhere it is read.
 - Partners directory, past proposals library, file cabinet, grant calendar (with Google Calendar export), per-grant rich-text notes.
+
+## AI features
+- Ask Merge: a writing assistant on every page that knows the organization profile (mission, philosophy, programs, audience, impact, tone), the partners directory, and the open project including each question, its limit and the current draft.
+- Draft an answer: writes a first draft of a single question from the organization profile, the angle set for that grant, and past answers, inside the funder's word limit. Never for a question that asks for a number.
+- AI reviewer: reads a proposal against the funder's website and purpose statement and returns strengths, weaknesses and a prioritized list of fixes, saved to the grant's history.
+- Organization profile import: reads the organization's website and drafts mission, programs, who they serve and impact.
+- Grant summary: a short read on the answers written so far, which surfaces answers that contradict each other.
+- Past proposal import: extracts every question and answer from a finished PDF or Word application so past work lands in the answer bank without retyping.
+- Placeholder tidy: after a writer replaces the bracketed placeholders in a draft with real values, Merge corrects only what reads wrong around them and never changes a number, name or date the writer supplied.
+- Guardrails: the assistant writes a bracketed placeholder where a statistic belongs rather than inventing one; any AI-assisted answer must be confirmed as true by the person saving it, recorded with who confirmed it and when, and asked again whenever the wording changes; AI requests go to Google's Gemini API under terms that do not use customer content for training.
+- The assistant and the reviewer are paid-plan features; the Free plan has neither. Plans carry monthly allowances for assistant messages, drafted answers and AI reviews, pooled across the workspace on team plans. Extra AI reviews are $1.99.
 - Merged narrative with editable document and version history; PDF and Word download.
 
 ## Who it is for

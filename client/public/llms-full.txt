@@ -2,11 +2,11 @@
 
 Slogan: Merge your workspace. Merge your teamwork. Hero: Merge your workspace. Write grants and proposals faster. Get funding easier.
 
-Merge (https://www.mergeworkspace.com) is web-based grant-writing software made by Badjr. It is designed around the way funding applications actually work: a funder publishes a request for proposals (RFP) with a set of narrative questions, each with a word or character limit, and an organization has to answer all of them, get internal sign-off, and submit one clean document by a deadline.
+Merge (https://www.mergeworkspace.com) is web-based AI grant-writing software made by Badjr. It is designed around the way funding applications actually work: a funder publishes a request for proposals (RFP) with a set of narrative questions, each with a word or character limit, and an organization has to answer all of them, get internal sign-off, and submit one clean document by a deadline.
 
 ## Core workflow
 1. Create a project for a grant. Give it a name, description, due date, theme or angle, and possible partnerships.
-2. Add the funder's questions, one per entry, with an optional word or character limit. Questions can be pasted as a list.
+2. Add the funder's questions, one per entry, with an optional word or character limit. Questions can be pasted as a list, and Merge picks out which ones ask for a file or a number. A question is a written answer, a file to upload, or a single number such as the amount requested, the total budget, people served or a percentage.
 3. Write answers. Counts update while typing. Merge shows similar answers you wrote for earlier grants and lets you insert one with a click.
 4. Check compliance on a single page: every answer against its limit, with over-limit answers flagged.
 5. Get sign-off. Writer workspaces use "Send for review": a read-only link where an executive director, board member, or client approves or requests changes with notes, no account needed. Team workspaces use formal approvals with an approver role and a full history.
@@ -18,10 +18,25 @@ Merge (https://www.mergeworkspace.com) is web-based grant-writing software made 
 - Team: several people. Assign questions, see progress per person, approvals queue, correction queue, team management with roles (admin, editor, approver, viewer).
 A workspace can switch between the two types.
 
-## AI features (paid plans)
-- Ask Merge: a chat assistant available on every page of the app. It knows the organization profile (mission, philosophy, programs, audience, impact, tone), the partners directory, and the project the user has open, including each question, its limit, and the current draft. It gives concrete guidance on what to write and how, suggests partners that fit a grant, and never invents statistics; it writes placeholders instead.
-- AI reviewer: takes a funder's website and purpose statement and returns highlights, critiques, strengths, weaknesses, and a prioritized recommendation list. Reviews are saved to history.
-- Organization profile import: reads the organization's website and drafts the profile fields.
+## AI features
+Six, each one something the user chooses to run. Nothing is written in the background.
+- Ask Merge (paid plans): a chat assistant available on every page of the app. It knows the organization profile (mission, philosophy, programs, audience, impact, tone), the partners directory, and the project the user has open, including each question, its limit, and the current draft. It gives concrete guidance on what to write and how, suggests partners that fit a grant, and never invents statistics; it writes bracketed placeholders instead.
+- Draft an answer (paid plans): writes a first draft of one question, following the organization profile, the angle set for that grant, and the funder's word limit, and reusing past answers where they fit. The writer edits from there. Merge refuses to draft an answer to a question that asks for a number.
+- AI reviewer (paid plans): takes a funder's website and purpose statement and returns highlights, critiques, strengths, weaknesses, and a prioritized recommendation list. Reviews are saved to history.
+- Organization profile import: reads the organization's website and drafts the profile fields (mission, programs, audience, impact), which the user then corrects.
+- Grant summary: a short read on the answers written so far for one grant, so anyone opening it sees the argument taking shape and catches answers that contradict each other before a funder does.
+- Past proposal import: reads a finished application as PDF, Word or text and extracts every question and the answer given, for review before import, so older work reaches the answer bank without retyping.
+- Placeholder tidy: once the writer has filled in the bracketed placeholders a draft left behind, Merge fixes only what reads wrong around the inserted values, and never changes a number, name, date or percentage the writer supplied.
+
+## How Merge keeps AI answers honest
+A grant application is signed by the organization, not by a model, so:
+- The assistant writes a bracketed placeholder where a statistic belongs instead of inventing one, and Merge lists every placeholder in a draft for the writer to fill in.
+- An answer the assistant helped write cannot be saved until the person saving it confirms they read it and that every statement in it is true. Merge stores who confirmed it and when, and clears that confirmation whenever the answer's wording changes, so a confirmation only ever covers the words it was given for. The rule is enforced on the server, not only in the browser.
+- A question that asks for a number is never drafted by AI, and only a valid figure can be saved to it.
+- AI requests go to Google's Gemini API under terms that do not use customer content for training. Proposals are never shared with another workspace.
+
+## AI allowances
+Premium: 2,000 Ask Merge messages and 150 drafted answers a month, plus one AI review a day on each grant. Professional: 4,000 messages and 300 drafted answers a month, plus 5 AI reviews a day per workspace. Solo Writer: 2,000 messages, 20 drafted answers and 20 AI reviews a month. Team plans pool a per-seat allowance across the workspace (Small Teams 750 messages, 15 drafts and 4 reviews per seat; Large Teams 1,000 / 15 / 5; Companies 1,000 / 30 / 15), so the heaviest writers are not the ones held up. Extra AI reviews are $1.99. Usage is shown in Settings.
 
 ## Other features
 - Answer bank: searchable library of every answer written in Merge, with match scores.

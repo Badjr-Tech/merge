@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PenLine, ListChecks, CheckCheck, Sparkles, History, FolderOpen } from 'lucide-react';
+import { PenLine, ListChecks, CheckCheck, Sparkles, History, FolderOpen, MessagesSquare, Wand2, Globe, Gauge, FileUp, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card } from '../components/ui';
 import useSeo from '../lib/seo';
@@ -35,7 +35,6 @@ const F = {
   aiTeamPool: ['A shared AI pool', 'Your workspace gets 750 Ask Merge messages, 15 drafted answers, and 4 AI reviews per seat each month, shared across the team so the people doing the writing get the room. Extra reviews are $1.99.'],
   aiLargePool: ['A shared AI pool', '1,000 Ask Merge messages, 15 drafted answers, and 5 AI reviews per seat each month, shared across the team so the people doing the writing get the room. Extra reviews are $1.99.'],
   aiCompanyPool: ['The largest AI pool', '1,000 Ask Merge messages, 30 drafted answers, and 15 AI reviews per seat each month, shared across everyone so your heaviest writers are never the ones held up. Extra reviews are $1.99.'],
-  profileImport: ['Profile from your website', 'Merge reads your site once and fills in your mission, programs, and impact.'],
 };
 const Feat = ({ k, t, d }) => { const [name, text] = F[k]; return <li className="feat"><span className="feat-name">{t || name}</span><span className="feat-text">{d || text}</span></li>; };
 const Plan = ({ name, price, per, blurb, feats, cta, to, featured, badge }) => (
@@ -58,7 +57,7 @@ export default function Landing() {
         <div>
           <h1>Merge your <span>workspace.</span></h1>
           <p className="hero-sub">Write grants and proposals faster. Get funding easier.</p>
-          <p className="lead">Merge is the shared workspace where your team writes grant proposals. Split the application into questions, give each one to a teammate, keep every answer inside its limit, and merge it all into one polished document.</p>
+          <p className="lead">Merge is the shared workspace where your team writes grant proposals. Split the application into questions, give each one to a teammate, keep every answer inside its limit, and merge it all into one polished document. AI that has read your mission, your programs and your past answers drafts with you, and reviews the proposal like a funder before you send it.</p>
           <div className="cta">
             <Link to="/signup" className="btn btn-primary btn-lg">Start your workspace</Link>
             <a href="#how" className="btn btn-secondary btn-lg">See how it works</a>
@@ -100,9 +99,30 @@ export default function Landing() {
           <Card className="feature"><div className="icon"><PenLine size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Assign questions, not documents</h3><p>Each RFP question becomes a task with an owner, a status, and a limit. Nobody edits over anyone else.</p></Card>
           <Card className="feature"><div className="icon"><ListChecks size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Compliance built in</h3><p>Word and character counts update as you type, so every answer fits before submission day.</p></Card>
           <Card className="feature"><div className="icon"><CheckCheck size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Approvals with a paper trail</h3><p>Send the finished proposal to an approver. Rejections come back with comments and go straight to a correction queue.</p></Card>
-          <Card className="feature"><div className="icon"><Sparkles size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>AI reviewer</h3><p>Point Merge at the funder's website and purpose statement to get strengths, weaknesses, and a prioritized fix list.</p></Card>
-          <Card className="feature"><div className="icon"><History size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Reuse past proposals</h3><p>Store finished applications as searchable Q&amp;A so your best answers are one click away next time.</p></Card>
+          <Card className="feature"><div className="icon"><Sparkles size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>AI that drafts and reviews</h3><p>Ask Merge writes with you, drafts a first answer inside the word limit, and reviews the finished proposal like a funder. <a href="#ai">See what the AI does</a>.</p></Card>
+          <Card className="feature"><div className="icon"><History size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Reuse past proposals</h3><p>Upload a finished application and Merge pulls out every question and answer, searchable, so your best writing is one click away next time.</p></Card>
           <Card className="feature"><div className="icon"><FolderOpen size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>File cabinet and calendar</h3><p>Keep 501(c)(3) letters, budgets, and board lists next to the proposals that need them. Track deadlines on a shared calendar.</p></Card>
+        </div>
+      </section>
+
+      <section className="section" id="ai">
+        <h2>AI that knows your organization</h2>
+        <p className="sub">Not a blank chat box. Merge reads your mission, programs, partners and the grant you have open, then writes with you. Every word is still yours before it is saved.</p>
+        <div className="grid-3">
+          <Card className="feature"><div className="icon"><MessagesSquare size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Ask Merge</h3><p>A writing assistant on every page. It knows your mission, programs, audience, impact and partners, plus the question you are on and its limit. Ask what this funder wants to hear, or how to say it in 300 words.</p></Card>
+          <Card className="feature"><div className="icon"><Wand2 size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Draft an answer</h3><p>Stuck on a question? Merge writes a first draft from your organization profile, your angle for this grant and your past answers, inside the word limit the funder set. You edit it from there.</p></Card>
+          <Card className="feature"><div className="icon"><Sparkles size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>AI reviewer</h3><p>Point Merge at the funder's website and purpose statement. It reads your proposal the way they will and hands back strengths, weaknesses and a prioritized list of fixes, saved to the grant's history.</p></Card>
+          <Card className="feature"><div className="icon"><Globe size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Your profile from your website</h3><p>Paste your website address when you set up. Merge reads your site and drafts your mission, programs, who you serve and your impact, so the assistant sounds like you from the first answer. Correct anything it got wrong.</p></Card>
+          <Card className="feature"><div className="icon"><Gauge size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>What this grant says so far</h3><p>A short read on the answers already written, so anyone opening the grant sees the argument taking shape and catches two answers that contradict each other before a funder does.</p></Card>
+          <Card className="feature"><div className="icon"><FileUp size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Import a proposal you already wrote</h3><p>Upload a finished application as PDF or Word. Merge pulls out every question and the answer you gave, so years of past work land in your answer bank without retyping.</p></Card>
+        </div>
+
+        <h2 className="mt-4">AI you can put your name on</h2>
+        <p className="sub">A grant application is signed by your organization, not by a model. Merge is built so nothing goes out that nobody checked.</p>
+        <div className="grid-3">
+          <Card className="feature"><div className="icon"><ShieldCheck size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>It never invents your numbers</h3><p>Merge writes a placeholder where a statistic belongs instead of inventing one, and lists them for you to fill in. Ask it for a budget figure and it says no: questions that want a number are yours to answer.</p></Card>
+          <Card className="feature"><div className="icon"><CheckCheck size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>You confirm before it saves</h3><p>Any answer the assistant helped write has to be confirmed as true by the person saving it. Merge records who confirmed it and when, and asks again whenever the wording changes.</p></Card>
+          <Card className="feature"><div className="icon"><ListChecks size={26} strokeWidth={1.5} aria-hidden="true" /></div><h3>Your work is not training data</h3><p>AI requests go to Google's Gemini API under terms that do not use your content for training. Your proposals are never shared with another workspace.</p></Card>
         </div>
       </section>
 

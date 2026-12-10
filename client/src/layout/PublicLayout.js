@@ -15,6 +15,7 @@ export default function PublicLayout() {
         <button className="site-menu-btn" onClick={() => setOpen(o => !o)} aria-label="Menu" aria-expanded={open}>{open ? <X size={20} strokeWidth={1.9} aria-hidden="true" /> : <Menu size={20} strokeWidth={1.9} aria-hidden="true" />}</button>
         <div className={`links ${open ? 'open' : ''}`} onClick={() => setOpen(false)}>
           <a href="/#features">Features</a>
+          <a href="/#ai">AI</a>
           <a href="/#how">How it works</a>
           <a href="/#pricing">Pricing</a>
           {isAuthenticated ? (
@@ -29,7 +30,7 @@ export default function PublicLayout() {
       </nav>
       <Outlet />
       <footer className="site-footer">
-        <div className="footer-links"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/faq">Help</Link><Link to="/contact">Contact</Link><a href="/#pricing">Pricing</a></div>
+        <div className="footer-links"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/faq">Help</Link><Link to="/contact">Contact</Link><a href="/#ai">AI features</a><a href="/#pricing">Pricing</a></div>
         © {new Date().getFullYear()} Merge · Merge your workspace. Merge your teamwork. <span className="powered">Powered by <a href="https://badjrtech.com" target="_blank" rel="noopener noreferrer">Badjr</a> · merge@badjrtech.com</span>
       </footer>
       {!isAuthenticated && <Link to="/signup" className="sticky-cta">Start your free trial</Link>}
