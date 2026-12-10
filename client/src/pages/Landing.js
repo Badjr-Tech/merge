@@ -28,7 +28,9 @@ const F = {
   people5: ['Up to 5 people', 'Everyone who writes gets a seat.'],
   people20: ['Up to 20 people', 'Everyone who writes gets a seat.'],
   peopleAll: ['Unlimited people', 'No seat cap.'],
-  noai: ['No AI features', 'Ask Merge and the AI reviewer start at the next plan up.'],
+  // Not "no AI": a workspace on this plan can still import its profile from its website and read
+  // the summary of what a grant says so far. What it does not get is the assistant and the reviewer.
+  noai: ['No Ask Merge or AI reviewer', 'The writing assistant and the AI reviewer start at the next plan up.'],
   aiPremium: ['Generous AI limits', '2,000 Ask Merge messages and 150 drafted answers a month, plus one AI review a day on each grant. Extra reviews are $1.99. Typical use is a fraction of that.'],
   aiPro: ['The highest AI limits', '4,000 Ask Merge messages and 300 drafted answers a month, plus 5 AI reviews a day for each workspace you run. Extra reviews are $1.99.'],
   aiSolo: ['AI built in', '2,000 Ask Merge messages and 20 drafted answers a month, plus 20 AI reviews a month. Extra reviews are $1.99.'],
