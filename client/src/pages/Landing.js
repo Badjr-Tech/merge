@@ -51,6 +51,18 @@ const Plan = ({ name, price, per, blurb, feats, cta, to, featured, badge }) => (
 export default function Landing() {
   const [track, setTrack] = useState('writer');
   useSeo({ path: '/' });
+  // Someone arriving at /#ai or /#pricing from the nav of another page, or from a link, lands on
+  // a page the browser looked for the anchor in before React had drawn it, so it never scrolls.
+  // Doing it once after the first paint is what the hash was asking for.
+  React.useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!id) return undefined;
+    const t = setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div>
       <section className="hero">
